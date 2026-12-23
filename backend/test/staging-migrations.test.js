@@ -69,3 +69,21 @@ test("disposable CLI staging accepts commented invitation template and rejects l
  const rejected=spawnSync(process.execPath,[script,root],{encoding:"utf8"});
  assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/Refusing a linked/);
 });
+
+test("fresh restrictive Supabase defaults still explicitly grant required legacy backend operations",async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ const f=require("../test-support/stagingFixture");
+ await db.exec(f.platform.replace(/(GRANT ALL ON (?:TABLES|SEQUENCES) TO anon,authenticated),service_role;/g,"$1;"));
+ await db.exec(f.initial);await db.exec(f.seed);
+ for(const name of f.files)await db.exec(f.migration(name));
+ await db.exec("SET ROLE service_role");
+ const profile=await db.query("SELECT id,role FROM public.profiles WHERE id=$1",[admin]);
+ assert.equal(profile.rows[0].role,"admin");
+ const department=await db.query("INSERT INTO public.departments(name,created_by) VALUES('New Department',$1) RETURNING id",[admin]);
+ assert.ok(department.rows[0].id);
+ await db.query("UPDATE public.profiles SET department_id=$2 WHERE id=$1",[staff,department.rows[0].id]);
+ assert.equal((await db.query("SELECT stock_quantity FROM public.products WHERE id=$1",[product])).rows[0].stock_quantity,5);
+ await assert.rejects(db.query("DELETE FROM public.orders WHERE id=$1",[order]),/permission denied/);
+ await db.exec("RESET ROLE;SET ROLE authenticated");
+ await assert.rejects(db.query("UPDATE public.profiles SET role='admin' WHERE id=$1",[staff]),/permission denied/);
+});

@@ -50,4 +50,14 @@ const reconcile = async (req,res) => {
         return error?dbError(res,error):res.json(data);
     }catch{return dbError(res);}
 };
-module.exports={report,record,voidEntry,reconcile};
+const lots = async (req,res) => {
+    const {start,end}=req.query;
+    if(!date(start)||!date(end)||end<start||Date.parse(end)-Date.parse(start)>366*86400000)
+        return invalid(res,"Select a valid report date range.");
+    res.set("Cache-Control","no-store");
+    try{
+        const {data,error}=await req.adminDb.rpc("inventory_lot_accounting",{p_actor:req.user.id,p_start:start,p_end:end});
+        return error?dbError(res,error):res.json(data);
+    }catch{return dbError(res);}
+};
+module.exports={report,record,voidEntry,reconcile,lots};

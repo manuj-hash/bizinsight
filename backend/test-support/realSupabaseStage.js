@@ -120,7 +120,12 @@ async function signin(page,email){
   const report=await api("/finance/reconciliation?start="+today+"&end="+today);
   assert.equal(Number(report.net_cash),10);
   const products=await api("/products");assert.equal(products.find(p=>p.id===product.id).stock_quantity,11);
-  console.log("PASS real Supabase sale, customer refund, purchase receipt, supplier credit and cash reconciliation");
+  await api("/finance/lots?start="+today+"&end="+today,{token:staffToken,expect:403});
+  const lots=await api("/finance/lots?start="+today+"&end="+today);
+  assert.equal(lots.inventory_units,11);assert.equal(lots.unverified_goods_units,9);
+  assert.equal(Number(lots.invoice_confirmed_inventory_goods_value),40);
+  assert.equal(lots.verified_cogs,null);
+  console.log("PASS real Supabase sale, customer refund, purchase receipt, supplier credit, FIFO lots and cash reconciliation");
   // Browser visits every existing business page against the real services.
   await signin(page,adminEmail);
   const pages=["dashboard","inventory","orders","customers","analytics","reports","staff","access-control","profile","communication","finance","payments","purchasing","returns","supplier-finance"];

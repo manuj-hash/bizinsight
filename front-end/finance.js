@@ -84,6 +84,11 @@ async function reconcile(){
    const card=document.createElement("div");card.className="metric";const caption=document.createElement("span");caption.textContent=label;const strong=document.createElement("strong");strong.textContent=value===null?"Unavailable":formatMoney(value);card.append(caption,strong);metrics.append(card);
   }
   $("costCoverage").textContent=data.unknown_cost_lines+" of "+data.line_count+" sales lines lack reliable cost snapshots. "+data.orders_without_lines+" completed orders have no line records. Gross margin is withheld when costs are incomplete.";
+  const lots=await api("/lots?"+new URLSearchParams({start:$("reconcileStart").value,end:$("reconcileEnd").value}));
+  for(const [label,value] of [["Invoice-confirmed goods value on hand (partial)",lots.invoice_confirmed_inventory_goods_value],["Verified inventory valuation",lots.verified_inventory_value],["Invoice-confirmed FIFO goods COGS",lots.invoice_confirmed_goods_cogs],["Verified landed COGS",lots.verified_cogs],["Verified gross profit",lots.verified_gross_profit]]){
+   const card=document.createElement("div");card.className="metric";const caption=document.createElement("span");caption.textContent=label;const strong=document.createElement("strong");strong.textContent=value===null?"Unavailable":formatMoney(value);card.append(caption,strong);metrics.append(card);
+  }
+  $("costCoverage").textContent+=" FIFO tracks each new receipt and restored sale layer. "+lots.unverified_goods_units+" on-hand units lack confirmed invoice goods cost; "+lots.unverified_landed_units+" lack verified full landed cost. Historical stock remains unknown. Charges pending allocation are not treated as verified landed cost.";
   const params=new URLSearchParams({start:$("reconcileStart").value,end:$("reconcileEnd").value});
   const response=await fetch("/api/supplier-finance/report?"+params,{headers:{Authorization:"Bearer "+sessionStorage.getItem("bizinsight_token")},cache:"no-store"});
   if(!response.ok)throw new Error("Supplier accounting report unavailable.");
