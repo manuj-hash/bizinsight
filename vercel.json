@@ -4,9 +4,5 @@
   "regions": [
     "bom1"
   ],
-  "functions": {
-    "index.js": {
-      "includeFiles": "front-end/**"
-    }
-  }
+  "buildCommand": "npm run vercel-build"
 }
