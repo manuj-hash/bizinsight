@@ -16,7 +16,7 @@ function today(){
     const part=key=>parts.find(p=>p.type===key).value;
     return part("year")+"-"+part("month")+"-"+part("day");
 }
-function setDates(){const now=today();$("start").value=now.slice(0,8)+"01";$("end").value=now;$("entryDate").value=now;$("entryDate").max=now;}
+function setDates(){const now=today();$("start").value=now.slice(0,8)+"01";$("end").value=now;$("entryDate").value=now;$("entryDate").max=now;$("reconcileStart").value=now.slice(0,8)+"01";$("reconcileEnd").value=now;}
 function draw(report){
     $("income").textContent=formatMoney(report.income);$("expenses").textContent=formatMoney(report.expenses);
     $("netCash").textContent=formatMoney(report.net_cash);
@@ -75,9 +75,21 @@ $("cashForm").addEventListener("submit",async event=>{
         status(result.message);offset=0;await load();
     }catch(error){status(error.message,true);}finally{$("save").disabled=false;}
 });
+async function reconcile(){
+ if(!allowed("finance.reconcile"))return;
+ try{
+  const data=await api("/reconciliation?"+new URLSearchParams({start:$("reconcileStart").value,end:$("reconcileEnd").value}));
+  const metrics=$("reconciliationMetrics");metrics.replaceChildren();
+  for(const [label,value] of [["Completed order value",data.gross_order_value],["Return credits",data.return_credits],["Net order value",data.net_order_value],["Net sales excluding tax",data.net_sales_ex_tax],["Estimated cost of goods",data.estimated_cogs],["Estimated gross margin",data.estimated_gross_margin],["Order receipts",data.order_receipts],["Order cash refunds",data.order_refunds],["Other recorded cash expenses",data.manual_expense],["Net recorded cash",data.net_cash]]){
+   const card=document.createElement("div");card.className="metric";const caption=document.createElement("span");caption.textContent=label;const strong=document.createElement("strong");strong.textContent=value===null?"Unavailable":formatMoney(value);card.append(caption,strong);metrics.append(card);
+  }
+  $("costCoverage").textContent=data.unknown_cost_lines+" of "+data.line_count+" sales lines lack reliable cost snapshots. "+data.orders_without_lines+" completed orders have no line records. Gross margin is withheld when costs are incomplete.";
+ }catch(error){status(error.message,true);}
+}
+$("reconciliationFilter").addEventListener("submit",event=>{event.preventDefault();reconcile();});
 $("logout").addEventListener("click",()=>{sessionStorage.clear();localStorage.removeItem("bizinsight_token");localStorage.removeItem("bizinsight_user");});
 document.addEventListener("bizinsight:access-ready",event=>{
     access=event.detail;setDates();activeRange={start:$("start").value,end:$("end").value};
-    $("reportPanel").hidden=!allowed("finance.view");$("historyPanel").hidden=!allowed("finance.view");$("recordPanel").hidden=!allowed("finance.create");
-    load();
+    $("reportPanel").hidden=!allowed("finance.view");$("historyPanel").hidden=!allowed("finance.view");$("recordPanel").hidden=!allowed("finance.create");$("reconciliationPanel").hidden=!allowed("finance.reconcile");
+    load();reconcile();
 });

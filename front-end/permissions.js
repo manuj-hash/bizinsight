@@ -9,7 +9,7 @@ const pageMap={
  "customers.html":["customers.view"],
  "analytics.html":["analytics.view","inventory.view"],
  "reports.html":["reports.view"],
- "finance.html":["finance.view","finance.create"],
+ "finance.html":["finance.view","finance.create","finance.reconcile"],
  "payments.html":["payments.view"],
  "purchasing.html":["purchasing.view"],
  "returns.html":["returns.view"],
@@ -22,7 +22,7 @@ const hrefPermission={
  "dashboard.html":["dashboard.view"],"inventory.html":["inventory.view"],
  "orders.html":["orders.view"],"customers.html":["customers.view"],
  "analytics.html":["analytics.view","inventory.view"],"reports.html":["reports.view"],
- "finance.html":["finance.view","finance.create"],
+ "finance.html":["finance.view","finance.create","finance.reconcile"],
  "payments.html":["payments.view"],
  "purchasing.html":["purchasing.view"],
  "returns.html":["returns.view"],
@@ -151,7 +151,7 @@ async function init(){
    const link=document.createElement("a");link.href="payments.html";link.textContent="Order Payments";
    sidebar.insertBefore(link,sidebar.querySelector('a[href="profile.html"]')||null);
   }
-  if(sidebar&&!sidebar.querySelector('a[href="finance.html"]')&&(admin||hasAny(["finance.view","finance.create"],granted))){
+  if(sidebar&&!sidebar.querySelector('a[href="finance.html"]')&&(admin||hasAny(["finance.view","finance.create","finance.reconcile"],granted))){
    const link=document.createElement("a");link.href="finance.html";link.textContent="Finance";
    sidebar.insertBefore(link,sidebar.querySelector('a[href="profile.html"]')||null);
   }

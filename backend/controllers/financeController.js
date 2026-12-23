@@ -40,4 +40,14 @@ const voidEntry = async (req,res) => {
         return error ? dbError(res,error) : res.json({entry:data,message:"Cash entry voided. Audit history retained."});
     } catch { return dbError(res); }
 };
-module.exports={report,record,voidEntry};
+const reconcile = async (req,res) => {
+    const {start,end}=req.query;
+    if(!date(start)||!date(end)||end<start||Date.parse(end)-Date.parse(start)>366*86400000)
+        return invalid(res,"Select a valid report date range.");
+    res.set("Cache-Control","no-store");
+    try{
+        const {data,error}=await req.adminDb.rpc("finance_reconciliation",{p_actor:req.user.id,p_start:start,p_end:end});
+        return error?dbError(res,error):res.json(data);
+    }catch{return dbError(res);}
+};
+module.exports={report,record,voidEntry,reconcile};
