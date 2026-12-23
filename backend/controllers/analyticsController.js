@@ -23,6 +23,7 @@ const getDashboardAnalytics = async (req, res) => {
             fetchAllRows(req.supabase, "orders", "id, total_amount, status, ordered_at", "ordered_at"),
             fetchAllRows(req.supabase, "products", "id, stock_quantity, reorder_level, is_active", "created_at"),
             req.supabase.from("customers").select("id", { count: "exact", head: true })
+                .eq("is_valuable", true).eq("is_active", true)
         ]);
 
         if (customersResult.error) throw customersResult.error;
@@ -54,7 +55,7 @@ const getDashboardAnalytics = async (req, res) => {
 
         return res.status(200).json({
             totalProducts: products.filter(product => product.is_active !== false).length,
-            totalCustomers: customersResult.count || 0,
+            totalCustomers: customersResult.count ?? null,
             totalOrders: orders.length,
             completedOrders: completedOrders.length,
             totalSales: Number(totalSales.toFixed(2)),

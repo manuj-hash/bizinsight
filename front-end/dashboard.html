@@ -44,12 +44,13 @@
         </div>
 
         <div class="card">
-            <h3>Total Revenue</h3>
+            <h3>Gross Completed Sales</h3>
+            <p>Before returns; not cash receipts</p>
             <h2 id="totalRevenue">--</h2>
         </div>
 
         <div class="card">
-            <h3>Total Customers</h3>
+            <h3>Active Valuable Customers</h3>
             <h2 id="totalCustomers">--</h2>
         </div>
 
@@ -137,11 +138,12 @@ async function fetchAPI(endpoint) {
 
 // Currency formatting
 function formatCurrency(amount) {
+    if (amount == null || !Number.isFinite(Number(amount))) return "—";
     return new Intl.NumberFormat("en-IN", {
         style: "currency",
         currency: "INR",
         maximumFractionDigits: 2
-    }).format(Number(amount || 0));
+    }).format(Number(amount));
 }
 
 // Load dashboard
@@ -158,19 +160,19 @@ async function loadDashboard() {
 
         // Dashboard statistics
         document.getElementById("totalProducts").textContent =
-            analytics.totalProducts ?? 0;
+            analytics.totalProducts ?? "—";
 
         document.getElementById("lowStock").textContent =
-            analytics.lowStockCount ?? 0;
+            analytics.lowStockCount ?? "—";
 
         document.getElementById("totalRevenue").textContent =
             formatCurrency(analytics.totalSales);
 
         document.getElementById("totalCustomers").textContent =
-            analytics.totalCustomers ?? 0;
+            analytics.totalCustomers ?? "—";
 
         document.getElementById("totalOrders").textContent =
-            analytics.totalOrders ?? 0;
+            analytics.totalOrders ?? "—";
 
         // Inventory overview
         const table = document.getElementById("inventoryTable");

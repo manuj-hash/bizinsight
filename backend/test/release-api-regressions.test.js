@@ -37,6 +37,11 @@ test("list endpoints preserve complete results and permissions; password change 
     for (const table of ["products", "orders", "customers"]) stub.get("/rest/v1/" + table, (req,res) => {
         const offset = Number(req.query.offset || 0);
         calls.push({table, offset, order: req.query.order, select: req.query.select, key: req.get("apikey"), valuable: req.query.is_valuable, active: req.query.is_active});
+        if (table === "customers" && req.method === "HEAD") {
+            assert.equal(req.query.is_valuable,"eq.true");
+            assert.equal(req.query.is_active,"eq.true");
+            return res.set("Content-Range","0-0/7").status(200).end();
+        }
         if (failSecondPage && offset) return res.status(503).json({message:"fixture outage"});
         // Model a server configured with a lower limit than the client request.
         const limit = Math.min(500, Number(req.query.limit || 1000));
@@ -120,6 +125,10 @@ test("list endpoints preserve complete results and permissions; password change 
             if (response.url().startsWith(base) && response.status()>=400) errors.push(response.status()+" "+new URL(response.url()).pathname);
         });
         await page.addInitScript(()=>sessionStorage.setItem("bizinsight_token","admin-token"));
+        await page.goto(base+"/dashboard.html");
+        await page.getByText("Live data loaded successfully from BizInsight backend.",{exact:true}).waitFor();
+        assert.equal(await page.getByRole("heading",{name:"Gross Completed Sales",exact:true}).count(),1);
+        assert.equal(await page.locator("#totalCustomers").textContent(),"7");
         await page.goto(base+"/analytics.html");
         await page.getByText("Analytics loaded successfully.",{exact:true}).waitFor();
         assert.match(await page.locator("#totalOrders").textContent(),/1,003/);
