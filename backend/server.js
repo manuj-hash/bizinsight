@@ -56,7 +56,7 @@ app.get("/api/status", (req, res) => {
         project: "BizInsight",
         database: "Supabase",
         status: "Running",
-        message: "Backend API is working!"
+        message: "Backend process is running; database connectivity has not been checked."
     });
 });
 
@@ -94,7 +94,7 @@ app.use((error, req, res, next) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+if (require.main === module) app.listen(PORT, () => {
     console.log("--------------------------------");
     console.log("BIZINSIGHT SERVER RUNNING");
     console.log("--------------------------------");
@@ -102,3 +102,5 @@ app.listen(PORT, () => {
     console.log(`API: http://localhost:${PORT}/api/status`);
     console.log("--------------------------------");
 });
+
+module.exports = app;

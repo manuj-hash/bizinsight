@@ -32,7 +32,9 @@ const protect = async (req, res, next) => {
 
         if(profile.role!=="admin"){
             const {data,error}=await req.adminDb.from("user_permissions")
-                .select("permission_code").eq("user_id",profile.id).eq("is_active",true);
+                .select("permission_code,permission_catalog!inner(code)")
+                .eq("user_id",profile.id).eq("is_active",true)
+                .eq("permission_catalog.is_active",true);
             if(error&&!["42P01","PGRST204","PGRST205"].includes(error.code))throw error;
             (data||[]).forEach(row=>req.permissions.add(row.permission_code));
         }

@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { validateCompensationInput } = require("../utils/compensationValidation");
 const { getAdminClient } = require("../config/supabase");
 
 const adminClient = () => getAdminClient();
@@ -280,17 +281,17 @@ const updatePreferences = async (req, res) => {
 
 const updateCompensation = async (req, res) => {
     try {
-        const salary = Number(req.body.base_salary);
-        if (!Number.isFinite(salary) || salary < 0) {
-            return res.status(400).json({ message: "Enter a valid non-negative salary" });
+        const validated = validateCompensationInput(req.body);
+        if (!validated.valid) {
+            return res.status(400).json({ message: validated.message });
         }
         const { data, error } = await adminClient().rpc("set_bizinsight_employee_compensation", {
             p_actor_id: req.user.id,
             p_employee_id: req.params.id,
-            p_base_salary: salary,
-            p_currency_code: String(req.body.currency_code || "INR").toUpperCase(),
-            p_pay_frequency: req.body.pay_frequency || "monthly",
-            p_effective_from: req.body.effective_from || new Date().toISOString().slice(0, 10),
+            p_base_salary: validated.salary,
+            p_currency_code: validated.currencyCode,
+            p_pay_frequency: validated.payFrequency,
+            p_effective_from: validated.effectiveFrom,
             p_notes: req.body.notes || null
         });
         if (error) throw error;

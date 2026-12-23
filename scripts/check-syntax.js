@@ -31,6 +31,7 @@ function checkJavaScript(filePath, source) {
 }
 
 walk(backendDir, file => file.endsWith(".js"));
+walk(frontendDir, file => file.endsWith(".js"));
 
 for (const file of fs.readdirSync(frontendDir).filter(name => name.endsWith(".html"))) {
     const fullPath = path.join(frontendDir, file);

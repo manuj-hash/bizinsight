@@ -55,13 +55,14 @@ const catalog = async (req, res) => {
         if (catalogError) throw catalogError;
         if (assignedError) throw assignedError;
         if (delegatedError) throw delegatedError;
-        const effective = req.profile.role === "admin" ? (definitions || []).map(x => x.code) : (assigned || []).map(x => x.permission_code);
+        const activeCodes = new Set((definitions || []).map(x => x.code));
+        const effective = req.profile.role === "admin" ? [...activeCodes] : (assigned || []).map(x => x.permission_code).filter(code => activeCodes.has(code));
         return res.json({
             role: req.profile.role,
             department_id: req.profile.department_id,
             permissions: effective,
             catalog: definitions || [],
-            delegations: delegated || []
+            delegations: (delegated || []).filter(row => activeCodes.has(row.permission_code))
         });
     } catch (error) {
         if (["42P01","PGRST205","PGRST204"].includes(error.code)) {
@@ -98,7 +99,8 @@ const setDelegation = async (req, res) => {
     try {
         if (req.profile.role !== "admin") return res.status(403).json({ message: "Only Admin can change Manager delegation authority" });
         const { manager_id, permission_code, department_id = null, can_grant = false, can_revoke = false, is_active = true } = req.body;
-        if (!manager_id || !permission_code || (!can_grant && !can_revoke && is_active)) {
+        if (![can_grant, can_revoke, is_active].every(value => typeof value === "boolean") ||
+            !manager_id || !permission_code || (!can_grant && !can_revoke && is_active)) {
             return res.status(400).json({ message: "Manager, permission and at least one delegation action are required" });
         }
         const db = getAdminClient();
@@ -116,11 +118,19 @@ const setDelegation = async (req, res) => {
         if (manager.manager_scope === "company" && department_id !== null) {
             return res.status(400).json({ message: "Company Manager delegation must use company-wide scope" });
         }
-        const existing = await db.from("manager_delegations").select("id").eq("manager_id", manager_id)
-            .eq("permission_code", permission_code).eq("is_active", true)
-            .is("department_id", department_id).maybeSingle();
+        let existingQuery = db.from("manager_delegations").select("id,can_grant,can_revoke").eq("manager_id", manager_id)
+            .eq("permission_code", permission_code).eq("is_active", true);
+        // PostgREST IS accepts null/boolean; UUIDs require equality.
+        existingQuery = department_id === null
+            ? existingQuery.is("department_id", null)
+            : existingQuery.eq("department_id", department_id);
+        const existing = await existingQuery.maybeSingle();
         if (existing.error) throw existing.error;
         const previous = existing.data;
+        if (!previous && !is_active) return res.json({ message: "Manager delegation is already inactive" });
+        if (previous && is_active && previous.can_grant === can_grant && previous.can_revoke === can_revoke) {
+            return res.json({ message: "Manager delegation is already active", delegation: previous });
+        }
         let saved;
         if (existing.data) {
             const result = await db.from("manager_delegations").update({
@@ -177,7 +187,8 @@ const changeStaffPermission = async (req, res) => {
     try {
         const { id } = req.params;
         const permission_code = String(req.body.permission_code || "").trim();
-        const action = req.method === "DELETE" || req.body.action === "revoke" ? "revoke" : "grant";
+        const action = req.method === "DELETE" ? "revoke" : (req.body.action || "grant");
+        if (!["grant", "revoke"].includes(action)) return res.status(400).json({ message: "Invalid permission action" });
         if (!permission_code) return res.status(400).json({ message: "permission_code is required" });
         const db = getAdminClient();
         const [{ data: target, error: targetError }, { data: definition, error: definitionError }] = await Promise.all([
