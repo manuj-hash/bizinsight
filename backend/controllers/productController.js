@@ -1,11 +1,10 @@
 const { getAdminClient } = require("../config/supabase");
+const { hasCostAccess, productColumns, omitCostIfRestricted } = require("../utils/productAccess");
 
 const getProducts = async (req, res) => {
     try {
-        const canViewFullInventory = req.profile.role === "admin" ||
-            (req.permissions && (req.permissions.has("inventory.view") || req.permissions.has("reports.view")));
-        const columns = canViewFullInventory ? "*" : "id,sku,name,description,category,price,stock_quantity,reorder_level,is_active,created_at";
-        const { data, error } = await req.supabase
+        const columns = productColumns(req);
+        const { data, error } = await (hasCostAccess(req) ? req.adminDb : req.supabase)
             .from("products")
             .select(columns)
             .order("created_at", { ascending: false });
@@ -19,10 +18,8 @@ const getProducts = async (req, res) => {
 
 const getProduct = async (req, res) => {
     try {
-        const canViewFullInventory = req.profile.role === "admin" ||
-            (req.permissions && (req.permissions.has("inventory.view") || req.permissions.has("reports.view")));
-        const columns = canViewFullInventory ? "*" : "id,sku,name,description,category,price,stock_quantity,reorder_level,is_active,created_at";
-        const { data, error } = await req.supabase
+        const columns = productColumns(req);
+        const { data, error } = await (hasCostAccess(req) ? req.adminDb : req.supabase)
             .from("products")
             .select(columns)
             .eq("id", req.params.id)
@@ -74,7 +71,7 @@ const addProduct = async (req, res) => {
             if (error.code === "PGRST202") return res.status(503).json({ message: "Atomic product migration is not installed. No product was created." });
             throw error;
         }
-        return res.status(201).json({ message: "Product added successfully", product });
+        return res.status(201).json({ message: "Product added successfully", product: omitCostIfRestricted(req, product) });
     } catch (error) {
         console.error("Add product:", error.message);
         return res.status(400).json({ message: error.message || "Unable to add product" });
@@ -140,7 +137,7 @@ const updateProduct = async (req, res) => {
 
         return res.status(200).json({
             message: "Product updated successfully",
-            product: data
+            product: omitCostIfRestricted(req, data)
         });
     } catch (error) {
         return res.status(400).json({ message: error.message || "Unable to update product" });

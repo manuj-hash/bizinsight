@@ -1,3 +1,4 @@
+const { hasCostAccess } = require("../utils/productAccess");
 const PAGE_SIZE = 1000;
 const BUSINESS_TIME_ZONE = process.env.BUSINESS_TIME_ZONE || "Asia/Kolkata";
 
@@ -117,10 +118,11 @@ const getSalesAnalytics = async (req, res) => {
 
 const getInventoryAnalytics = async (req, res) => {
     try {
+        const canViewCost = hasCostAccess(req);
         const products = await fetchAllRows(
-            req.supabase,
+            canViewCost ? req.adminDb : req.supabase,
             "products",
-            "id, sku, name, category, price, cost_price, stock_quantity, reorder_level, is_active",
+            "id, sku, name, category, price, stock_quantity, reorder_level, is_active" + (canViewCost ? ",cost_price" : ""),
             "name"
         );
 
@@ -140,8 +142,8 @@ const getInventoryAnalytics = async (req, res) => {
         return res.status(200).json({
             totalProducts: activeProducts.length,
             lowStockCount: lowStock.length,
-            inventoryValue: Number(inventoryCostValue.toFixed(2)),
-            inventoryCostValue: Number(inventoryCostValue.toFixed(2)),
+            inventoryValue: canViewCost ? Number(inventoryCostValue.toFixed(2)) : null,
+            inventoryCostValue: canViewCost ? Number(inventoryCostValue.toFixed(2)) : null,
             potentialRetailValue: Number(potentialRetailValue.toFixed(2)),
             lowStockProducts: lowStock,
             products: activeProducts
