@@ -11,11 +11,5 @@
     "start": "node backend/server.js",
     "dev": "npm --prefix backend run dev",
     "vercel-build": "node scripts/prepare-vercel-assets.js"
-  },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.119.0",
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^5.1.0"
   }
 }
