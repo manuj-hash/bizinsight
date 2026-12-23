@@ -33,7 +33,7 @@
                 <label for="customerSelect">Existing valuable customer (optional)</label>
                 <select id="customerSelect"><option value="">New / walk-in buyer</option></select>
             </div>
-            <fieldset style="border:1px solid #d6dce5;border-radius:10px;padding:14px;margin:14px 0">
+            <fieldset id="buyerDetails" style="border:1px solid #d6dce5;border-radius:10px;padding:14px;margin:14px 0">
                 <legend>Buyer details (used only to identify qualifying customers)</legend>
                 <p style="font-size:13px;color:#64748b">Enter a name and phone or email if the buyer wants to be recognized for repeat/high-value purchases. Details are not saved as a customer profile until the configured threshold is met.</p>
                 <label for="customerName">Customer name</label>
@@ -153,6 +153,7 @@ async function loadReferenceData(){
         select.replaceChildren(new Option("New / walk-in buyer",""));
         customers.forEach(customer=>select.add(new Option(customer.name,customer.id)));
         chooser.hidden=false;
+        select.dispatchEvent(new Event("change"));
     }else{
         customers=[];
         chooser.hidden=true;
@@ -267,10 +268,11 @@ document.getElementById("logoutLink").addEventListener("click",()=>{
 });
 document.getElementById("customerSelect").addEventListener("change",()=>{
     const customer=customers.find(c=>String(c.id)===document.getElementById("customerSelect").value);
-    document.getElementById("customerName").value=customer?.name||"";
-    document.getElementById("customerEmail").value=customer?.email||"";
-    document.getElementById("customerPhone").value=customer?.phone||"";
-    document.getElementById("customerAddress").value=customer?.address||"";
+    for(const id of ["customerName","customerEmail","customerPhone","customerAddress"]){
+        const input=document.getElementById(id);input.value="";input.disabled=Boolean(customer);
+    }
+    const details=document.getElementById("buyerDetails");
+    if(details)details.hidden=Boolean(customer);
 });
 document.addEventListener("DOMContentLoaded",async()=>{
     if(!token()){window.location.href="index.html";return;}

@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 const { getAdminClient } = require("../config/supabase");
 
-const ORDER_SELECT = "id, order_number, customer_id, status, subtotal, tax_amount, discount_amount, total_amount, ordered_at, created_at, updated_at, customers(name, email), order_items(id, product_id, quantity, unit_price, line_total, products(name, sku))";
+const ORDER_SELECT = "id, order_number, customer_id, status, subtotal, tax_amount, discount_amount, total_amount, ordered_at, created_at, updated_at, customers(name), order_items(id, product_id, quantity, unit_price, line_total, products(name, sku))";
 
 function customerFingerprint({ email, phone }) {
     const secret = process.env.CUSTOMER_IDENTITY_SECRET;
@@ -79,17 +79,17 @@ const createOrder = async (req, res) => {
             address: String(customer_address || "").trim()
         };
 
-        if (knownCustomerId && (!details.name || (!details.email && !details.phone))) {
-            const { data: customer, error } = await req.supabase.from("customers")
+        if (knownCustomerId) {
+            const { data: customer, error } = await getAdminClient().from("customers")
                 .select("name,email,phone,address")
-                .eq("id", knownCustomerId).maybeSingle();
+                .eq("id", knownCustomerId).eq("is_valuable", true).maybeSingle();
             if (error) throw error;
             if (!customer) return res.status(404).json({ message: "Valuable customer record not found" });
             details = {
-                name: details.name || customer.name || "",
-                email: details.email || customer.email || "",
-                phone: details.phone || customer.phone || "",
-                address: details.address || customer.address || ""
+                name: customer.name || "",
+                email: customer.email || "",
+                phone: customer.phone || "",
+                address: customer.address || ""
             };
         }
 
