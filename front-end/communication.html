@@ -110,6 +110,6 @@ $("generalForm").addEventListener("submit",async e=>{e.preventDefault();try{cons
 $("issueForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/communication/issues",{method:"POST",body:JSON.stringify(formData(e.target))});e.target.reset();await loadIssues();status("Work issue reported.");}catch(x){status(x.message,true);}});
 $("complaintForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/communication/complaints",{method:"POST",body:JSON.stringify(formData(e.target))});e.target.reset();await loadComplaints();status("Confidential complaint submitted.");}catch(x){status(x.message,true);}});
 $("responsibilityForm").addEventListener("submit",async e=>{e.preventDefault();try{const v=formData(e.target);v.activate_backup=e.target.elements.activate_backup.checked;v.department_id=$("responsibilityDepartment").value;await api("/communication/responsibilities",{method:"PUT",body:JSON.stringify(v)});await loadResponsibility();status("Responsibility updated.");}catch(x){status(x.message,true);}});
-$("logoutLink").addEventListener("click",()=>sessionStorage.clear());
+
 document.addEventListener("DOMContentLoaded",init);
 </script><script src="permissions.js" defer></script></body></html>

@@ -113,16 +113,7 @@ document.getElementById("welcomeHeading").textContent =
     (currentUser.full_name || currentUser.name || "User");
 
 // Logout
-document.getElementById("logoutButton").addEventListener("click", function(event) {
-    event.preventDefault();
 
-    localStorage.removeItem("bizinsight_token");
-    sessionStorage.removeItem("bizinsight_token");
-    localStorage.removeItem("bizinsight_user");
-    sessionStorage.removeItem("bizinsight_user");
-
-    window.location.href = "index.html";
-});
 
 // API request
 async function fetchAPI(endpoint) {

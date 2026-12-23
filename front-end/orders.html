@@ -268,11 +268,7 @@ document.getElementById("orderForm").addEventListener("submit",async event=>{
 });
 document.getElementById("addItemButton").addEventListener("click",()=>addItemRow());
 document.getElementById("refreshOrders").addEventListener("click",loadOrders);
-document.getElementById("logoutLink").addEventListener("click",()=>{
-    sessionStorage.clear();
-    localStorage.removeItem("bizinsight_token");
-    localStorage.removeItem("bizinsight_user");
-});
+
 document.getElementById("customerSelect").addEventListener("change",()=>{
     const customer=customers.find(c=>String(c.id)===document.getElementById("customerSelect").value);
     for(const id of ["customerName","customerEmail","customerPhone","customerAddress"]){

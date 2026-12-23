@@ -19,7 +19,7 @@
     <a href="reports.html" class="active">📄 Reports</a>
     <a href="staff.html" id="staffNavLink">Staff Management</a>
     <a href="profile.html">👤 Profile</a>
-    <a href="index.html" class="lout" onclick="logout()">🚪 Logout</a>
+    <a href="index.html" class="lout" data-biz-logout>🚪 Logout</a>
 </div>
 
 <div class="main-content">
@@ -94,12 +94,7 @@ function getToken() {
     return sessionStorage.getItem("bizinsight_token");
 }
 
-function logout() {
-    localStorage.removeItem("bizinsight_token");
-    sessionStorage.removeItem("bizinsight_token");
-    localStorage.removeItem("bizinsight_user");
-    sessionStorage.removeItem("bizinsight_user");
-}
+
 
 function showMessage(message, isError = false) {
     const box = document.getElementById("message");

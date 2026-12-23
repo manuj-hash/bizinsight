@@ -93,7 +93,7 @@ async function loadCustomers(){
 }
 document.getElementById("refreshButton").addEventListener("click",loadCustomers);
 document.getElementById("customerSearch").addEventListener("input",renderCustomers);
-document.getElementById("logoutLink").addEventListener("click",()=>{sessionStorage.clear();localStorage.removeItem("bizinsight_token");localStorage.removeItem("bizinsight_user");});
+
 document.addEventListener("DOMContentLoaded",()=>{
  if(!token()){location.href="index.html";return;}
  if(!["admin","manager"].includes(me.role)){showMessage("Customer Management is restricted to Admin and Managers.",true);document.querySelector(".container").hidden=true;return;}

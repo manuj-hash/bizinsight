@@ -124,9 +124,30 @@ function applyActionVisibility(granted,admin){
   if(label.includes("archive")||label.includes("delete"))hide(button,!admin);
  });
 }
+let signingOut=false;
+async function signOut(){
+ if(signingOut)return;signingOut=true;
+ const currentToken=token();
+ let confirmed=!currentToken;
+ // Prevent new authenticated requests while provider revocation is in flight.
+ for(const key of Object.keys(sessionStorage))if(key.startsWith("bizinsight_"))sessionStorage.removeItem(key);
+ localStorage.removeItem("bizinsight_token");localStorage.removeItem("bizinsight_user");
+ try{
+  if(currentToken){
+   const res=await fetch("/api/auth/logout",{method:"POST",headers:{Authorization:"Bearer "+currentToken},cache:"no-store",signal:AbortSignal.timeout(5000)});
+   confirmed=res.ok;
+  }
+ }catch{}
+ if(!confirmed)sessionStorage.setItem("bizinsight_logout_notice","Signed out on this tab. Server session revocation could not be confirmed.");
+ location.replace("index.html");
+}
+document.addEventListener("click",event=>{
+ if(!event.target.closest("#logout,#logoutLink,#logoutButton,[data-biz-logout]"))return;
+ event.preventDefault();event.stopImmediatePropagation();signOut();
+},true);
 async function init(){
  takeAccessNotice();
- if(!token())return;
+ if(!token()){location.replace("index.html");return;}
  try{
   const response=await fetch("/api/permissions/me",{headers:{Authorization:"Bearer "+token()}});
   const data=await response.json();

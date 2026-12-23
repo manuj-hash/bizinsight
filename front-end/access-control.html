@@ -103,6 +103,6 @@ $("saveDelegations").addEventListener("click",async()=>{
   const latest=await api("/permissions/delegations");delegations=latest;renderDelegations();status("Manager delegation saved.");
  }catch(e){status(e.message,true);}
 });
-$("logoutLink").addEventListener("click",()=>sessionStorage.clear());
+
 document.addEventListener("DOMContentLoaded",init);
 </script><script src="permissions.js" defer></script></body></html>

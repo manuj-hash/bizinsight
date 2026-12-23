@@ -22,7 +22,18 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
  await db.exec("SET ROLE service_role");
  const stub=express();stub.use(express.json());
  const identities={"Bearer admin-fixture":{id:admin,role:"admin"},"Bearer staff-fixture":{id:staff,role:"staff"}};
- stub.get("/auth/v1/user",(req,res)=>{const user=identities[req.get("Authorization")];return user?res.json({id:user.id,email:"fixture@example.invalid",aud:"authenticated",role:"authenticated"}):res.status(401).json({message:"Invalid fixture identity"});});
+ const revoked=new Set();
+ stub.post("/auth/v1/token",(req,res)=>{
+  const role=req.body.email==="admin@fixture.invalid"?"admin":req.body.email==="staff@fixture.invalid"?"staff":null;
+  if(!role||req.body.password!=="fixture-password")return res.status(400).json({message:"Invalid fixture credentials"});
+  const token=role+"-fixture",identity=identities["Bearer "+token];revoked.delete("Bearer "+token);
+  res.json({access_token:token,refresh_token:"fixture-refresh",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:"bearer",user:{id:identity.id,email:req.body.email,aud:"authenticated",role:"authenticated"}});
+ });
+ stub.post("/auth/v1/logout",(req,res)=>{if(req.query.scope!=="local")return res.status(400).json({message:"Expected local scope"});revoked.add(req.get("Authorization"));res.status(204).end();});
+ stub.get("/rest/v1/permission_catalog",async(req,res)=>{if(req.get("apikey")!=="fixture-service-key")return res.status(403).json({});res.json((await db.query("SELECT * FROM permission_catalog WHERE is_active ORDER BY sort_order")).rows);});
+ stub.get("/rest/v1/access_notifications",(req,res)=>res.json([]));
+ stub.get("/rest/v1/communication_notifications",(req,res)=>res.json([]));
+ stub.get("/auth/v1/user",(req,res)=>{const user=revoked.has(req.get("Authorization"))?null:identities[req.get("Authorization")];return user?res.json({id:user.id,email:"fixture@example.invalid",aud:"authenticated",role:"authenticated"}):res.status(401).json({message:"Invalid fixture identity"});});
  stub.get("/rest/v1/profiles",(req,res)=>{const user=identities[req.get("Authorization")];return res.json(user&&req.query.id==="eq."+user.id?[{...user,full_name:"Fixture user"}]:[]);});
  stub.get("/rest/v1/user_permissions",async(req,res)=>{
   if(req.get("apikey")!=="fixture-service-key")return res.status(403).json({});
@@ -30,7 +41,7 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
   const {rows}=await db.query("SELECT u.permission_code,jsonb_build_object('code',c.code) AS permission_catalog FROM user_permissions u JOIN permission_catalog c ON c.code=u.permission_code WHERE user_id=$1 AND u.is_active AND c.is_active",[id]);
   res.json(rows);
  });
- const allowed=new Set(["record_order_payment","get_order_payment_history","save_bizinsight_supplier","create_purchase_order","receive_purchase_order","get_purchasing_workspace","record_order_return","get_sales_returns","finance_reconciliation","supplier_finance_workspace","record_supplier_invoice","record_supplier_cash","record_supplier_return","void_supplier_cash","supplier_accounting_report"]);
+ const allowed=new Set(["record_order_payment","list_order_payment_balances","get_order_payment_history","save_bizinsight_supplier","create_purchase_order","receive_purchase_order","get_purchasing_workspace","record_order_return","get_sales_returns","finance_reconciliation","supplier_finance_workspace","record_supplier_invoice","record_supplier_cash","record_supplier_return","void_supplier_cash","supplier_accounting_report"]);
  stub.post("/rest/v1/rpc/:name",async(req,res)=>{
   if(req.get("apikey")!=="fixture-service-key"||!allowed.has(req.params.name)||!Object.keys(req.body).every(k=>/^p_[a-z_]+$/.test(k)))return res.status(403).json({});
   try{const keys=Object.keys(req.body);const args=keys.map((k,n)=>k+"=>$"+(n+1)).join(",");
@@ -88,5 +99,55 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
  const supplierReport=await request("/supplier-finance/report?start=2020-01-01&end=2020-01-31");
  assert.equal(supplierReport.code,200);assert.equal(Number(supplierReport.body.period_supplier_payments),24);assert.equal(Number(supplierReport.body.period_supplier_refunds),12);
  const reconciled=await request("/finance/reconciliation?start=2020-01-01&end=2020-01-31");assert.equal(Number(reconciled.body.net_cash),-12);
+ await t.test("Chromium browser signs in, enforces navigation permissions, records supplier return and refund, and signs out",{
+  skip:!process.env.BIZINSIGHT_PLAYWRIGHT_MODULE&&!process.env.BIZINSIGHT_REQUIRE_BROWSER?"Playwright browser not configured":false
+ },async bt=>{
+  const {chromium}=require(process.env.BIZINSIGHT_PLAYWRIGHT_MODULE||"playwright");
+  const browser=await chromium.launch({headless:true});bt.after(()=>browser.close());
+  const context=await browser.newContext();
+  // Refuse all external requests; tests cannot contact production or public assets.
+  await context.route("**/*",route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
+  const page=await context.newPage();
+  await page.goto(base+"/supplier-finance.html");
+  await page.waitForURL("**/index.html");
+  async function signIn(role){
+   await page.locator("#email").fill(role+"@fixture.invalid");
+   await page.locator("#password").fill("fixture-password");
+   await page.locator("#loginButton").click();
+   await page.waitForFunction(()=>Boolean(sessionStorage.getItem("bizinsight_token")));
+   await page.waitForURL(url=>!url.pathname.endsWith("/index.html"));
+  }
+  await signIn("staff");
+  await page.goto(base+"/supplier-finance.html");
+  await page.waitForURL("**/payments.html");
+  await page.locator("#bizinsight-access-notice").waitFor({state:"visible"});
+  await page.locator("#logout").click();
+  await page.waitForURL("**/index.html");
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem("bizinsight_token")),null);
+  await signIn("admin");
+  await page.goto(base+"/supplier-finance.html");
+  await page.getByText("INV-HTTP",{exact:false}).first().waitFor({state:"visible"});
+  await page.getByText("Return goods with confirmed supplier credit",{exact:true}).click();
+  const returnForm=page.locator("details").filter({hasText:"Return goods with confirmed supplier credit"});
+  await returnForm.getByLabel(/Product \(remaining/).fill("1");
+  await returnForm.getByLabel("Supplier credit note reference").fill("CN-BROWSER");
+  await returnForm.getByLabel("Return reason").fill("Final return through browser");
+  await returnForm.getByLabel("Actual supplier credit amount").fill("12");
+  await returnForm.getByRole("button",{name:"Record return and credit"}).click();
+  await page.getByText("CN-BROWSER",{exact:false}).waitFor({state:"visible"});
+  const supplierBalance=(await request("/supplier-finance")).body.receipts[0].balance;
+  assert.equal(Number(supplierBalance.refund_due),12);
+  await page.getByText("Record supplier cash refund",{exact:true}).click();
+  const refundForm=page.locator("details").filter({hasText:"Record supplier cash refund"});
+  await refundForm.getByLabel(/Amount \(max/).fill("12");
+  await refundForm.getByRole("button",{name:"Record received refund"}).click();
+  await page.getByText("Record supplier cash refund",{exact:true}).waitFor({state:"detached"});
+  assert.equal(Number((await request("/supplier-finance")).body.receipts[0].balance.refund_due),0);
+  await page.locator("#logout").click();
+  await page.waitForURL("**/index.html");
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem("bizinsight_token")),null);
+  await page.goto(base+"/supplier-finance.html");await page.waitForURL("**/index.html");
+ });
+
 
 });

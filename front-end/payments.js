@@ -103,5 +103,4 @@ $("method").addEventListener("change",()=>{$("reference").required=$("method").v
 $("cancelRefund").addEventListener("click",()=>{if(!submitting)setForm();});
 $("searchForm").addEventListener("submit",e=>{e.preventDefault();search=$("search").value.trim();offset=0;loadList();});
 $("prev").addEventListener("click",()=>{offset=Math.max(0,offset-50);loadList();});$("next").addEventListener("click",()=>{if(offset+50<total){offset+=50;loadList();}});
-$("logout").addEventListener("click",()=>{sessionStorage.clear();localStorage.removeItem("bizinsight_token");localStorage.removeItem("bizinsight_user");});
 document.addEventListener("bizinsight:access-ready",e=>{access=e.detail;if(!can("payments.view"))return;loadList();const order=new URLSearchParams(location.search).get("order");if(order&&/^[0-9a-f-]{36}$/i.test(order))loadDetail(order,true);});

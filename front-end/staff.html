@@ -230,7 +230,7 @@ $("preferencesForm").addEventListener("submit",async e=>{
  }catch(error){showMessage(error.message,true);}
 });
 $("refreshStaff").addEventListener("click",loadStaff);
-$("logoutLink").addEventListener("click",()=>{sessionStorage.clear();localStorage.removeItem("bizinsight_token");localStorage.removeItem("bizinsight_user");});
+
 $("role").value="staff";updateRoleControls();
 document.addEventListener("DOMContentLoaded",async()=>{
  if(!token()){location.href="index.html";return;}

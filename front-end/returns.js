@@ -42,5 +42,4 @@ $("returnForm").addEventListener("submit",async e=>{
  }catch(e){message(e.message,true);}finally{busy=false;$("record").disabled=false;}
 });
 $("searchForm").addEventListener("submit",e=>{e.preventDefault();offset=0;search=$("search").value.trim();list();});$("prev").addEventListener("click",()=>{offset=Math.max(0,offset-50);list();});$("next").addEventListener("click",()=>{if(offset+50<total){offset+=50;list();}});
-$("logout").addEventListener("click",()=>{sessionStorage.clear();localStorage.removeItem("bizinsight_token");localStorage.removeItem("bizinsight_user");});
 document.addEventListener("bizinsight:access-ready",e=>{access=e.detail;if(!can("returns.view"))return;list();const order=new URLSearchParams(location.search).get("order");if(order&&/^[0-9a-f-]{36}$/i.test(order))detail(order);});

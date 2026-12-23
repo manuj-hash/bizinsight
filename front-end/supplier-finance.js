@@ -44,5 +44,4 @@ function render(data){total=data.total;$("receipts").replaceChildren();for(const
 }
 async function load(){try{render(await api("?offset="+offset));}catch(e){msg(e.message,true);}}
 $("prev").onclick=()=>{if(!busy){offset=Math.max(0,offset-50);load();}};$("next").onclick=()=>{if(!busy&&offset+50<total){offset+=50;load();}};
-$("logout").onclick=()=>sessionStorage.clear();
 document.addEventListener("bizinsight:access-ready",e=>{access=e.detail;if(can("view")){$("workspace").hidden=false;load();}});

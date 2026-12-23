@@ -96,7 +96,6 @@ async function reconcile(){
  }catch(error){status(error.message,true);}
 }
 $("reconciliationFilter").addEventListener("submit",event=>{event.preventDefault();reconcile();});
-$("logout").addEventListener("click",()=>{sessionStorage.clear();localStorage.removeItem("bizinsight_token");localStorage.removeItem("bizinsight_user");});
 document.addEventListener("bizinsight:access-ready",event=>{
     access=event.detail;setDates();activeRange={start:$("start").value,end:$("end").value};
     $("reportPanel").hidden=!allowed("finance.view");$("historyPanel").hidden=!allowed("finance.view");$("recordPanel").hidden=!allowed("finance.create");$("reconciliationPanel").hidden=!allowed("finance.reconcile");

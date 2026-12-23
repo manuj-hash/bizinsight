@@ -325,11 +325,7 @@ document.getElementById("refreshProducts").addEventListener("click", async () =>
     await loadProducts();
     await loadMovements();
 });
-document.getElementById("logoutLink").addEventListener("click", () => {
-    sessionStorage.clear();
-    localStorage.removeItem("bizinsight_token");
-    localStorage.removeItem("bizinsight_user");
-});
+
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (!token()) {

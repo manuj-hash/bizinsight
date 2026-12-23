@@ -131,6 +131,12 @@
 
         const loginMessage =
             document.getElementById("loginMessage");
+        const logoutNotice = sessionStorage.getItem("bizinsight_logout_notice");
+        if (logoutNotice) {
+            loginMessage.textContent = logoutNotice;
+            sessionStorage.removeItem("bizinsight_logout_notice");
+        }
+
 
 
         // Login functionality

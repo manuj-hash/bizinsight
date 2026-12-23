@@ -5,6 +5,7 @@ const register = async (req, res) => res.status(403).json({
 });
 
 const login = async (req, res) => {
+    res.set("Cache-Control", "no-store");
     try {
         const email = String(req.body.email || "").trim().toLowerCase();
         const password = req.body.password;
@@ -38,7 +39,7 @@ const login = async (req, res) => {
         }
         if (profileError) throw profileError;
         if (!profile || !["admin", "manager", "staff"].includes(profile.role)) {
-            await anonClient.auth.signOut();
+            await anonClient.auth.signOut({ scope: "local" });
             return res.status(403).json({ message: "Your account is not enabled for BizInsight access" });
         }
 
@@ -47,7 +48,6 @@ const login = async (req, res) => {
             user: { id: data.user.id, email: data.user.email },
             profile,
             token: data.session.access_token,
-            refreshToken: data.session.refresh_token,
             expiresAt: data.session.expires_at
         });
     } catch (error) {
@@ -57,6 +57,7 @@ const login = async (req, res) => {
 };
 
 const getMe = async (req, res) => {
+    res.set("Cache-Control", "no-store");
     try {
         const { data: profile, error } = await req.supabase
             .from("profiles")
@@ -74,4 +75,18 @@ const getMe = async (req, res) => {
 
 const acceptInvitation = require("../utils/invitation").createInvitationHandler({ createAnonClient, createUserClient });
 
-module.exports = { register, login, getMe, acceptInvitation };
+// Client has only an access token, so revoke the current provider session using
+// the caller's verified JWT rather than a cached SDK session. Never sign out other devices.
+const logout = async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+        const token = req.headers.authorization.slice(7).trim();
+        const { error } = await req.adminDb.auth.admin.signOut(token, "local");
+        if (error) return res.status(502).json({ message: "Provider session revocation could not be confirmed" });
+        return res.status(204).end();
+    } catch {
+        return res.status(502).json({ message: "Provider session revocation could not be confirmed" });
+    }
+};
+
+module.exports = { register, login, getMe, acceptInvitation, logout };
