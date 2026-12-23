@@ -11,5 +11,8 @@
     "start": "node backend/server.js",
     "dev": "npm --prefix backend run dev",
     "vercel-build": "node scripts/prepare-vercel-assets.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
   }
 }
