@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, improvements/phase-1, fix/permission-boundary-and-integration, hardening/release-candidate, hardening/post-rc-audit, deployment/vercel-preview-prep]
   pull_request:
-    branches: [main]
+    branches: [main, hardening/post-rc-audit]
 
 permissions:
   contents: read
