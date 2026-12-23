@@ -18,7 +18,7 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
  ALTER TABLE order_items ADD COLUMN id uuid DEFAULT gen_random_uuid() PRIMARY KEY,ADD COLUMN unit_price numeric DEFAULT 50;
  INSERT INTO order_items(order_id,product_id,quantity,unit_price) VALUES('${order2}','${product}',1,50);
  INSERT INTO user_permissions VALUES('${staff}','payments.view',true);`);
- for(const prefix of ["20261223065956_","20261223070452_","20261223070940_"])await db.exec(load(prefix));
+ for(const prefix of ["20261223065956_","20261223070452_","20261223070940_","20261223072000_"])await db.exec(load(prefix));
  await db.exec("SET ROLE service_role");
  const stub=express();stub.use(express.json());
  const identities={"Bearer admin-fixture":{id:admin,role:"admin"},"Bearer staff-fixture":{id:staff,role:"staff"}};
@@ -30,7 +30,7 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
   const {rows}=await db.query("SELECT u.permission_code,jsonb_build_object('code',c.code) AS permission_catalog FROM user_permissions u JOIN permission_catalog c ON c.code=u.permission_code WHERE user_id=$1 AND u.is_active AND c.is_active",[id]);
   res.json(rows);
  });
- const allowed=new Set(["record_order_payment","get_order_payment_history","save_bizinsight_supplier","create_purchase_order","receive_purchase_order","get_purchasing_workspace","record_order_return","get_sales_returns","finance_reconciliation"]);
+ const allowed=new Set(["record_order_payment","get_order_payment_history","save_bizinsight_supplier","create_purchase_order","receive_purchase_order","get_purchasing_workspace","record_order_return","get_sales_returns","finance_reconciliation","supplier_finance_workspace","record_supplier_invoice","record_supplier_cash","record_supplier_return","void_supplier_cash","supplier_accounting_report"]);
  stub.post("/rest/v1/rpc/:name",async(req,res)=>{
   if(req.get("apikey")!=="fixture-service-key"||!allowed.has(req.params.name)||!Object.keys(req.body).every(k=>/^p_[a-z_]+$/.test(k)))return res.status(403).json({});
   try{const keys=Object.keys(req.body);const args=keys.map((k,n)=>k+"=>$"+(n+1)).join(",");
@@ -69,4 +69,24 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
  assert.equal((await request("/finance/reconciliation?start=2020-01-01&end=2020-01-31","GET",null,"staff-fixture")).code,403);
  const summary=await request("/finance/reconciliation?start=2020-01-01&end=2020-01-31");
  assert.equal(summary.code,200,JSON.stringify(summary.body));assert.equal(Number(summary.body.net_cash),0);
+ assert.equal((await request("/supplier-finance","GET",null,"staff-fixture")).code,403);
+ const invoiceBody={receipt_id:receipt.body,reference:"INV-HTTP",invoice_date:"2020-01-01",amount:"24"};
+ assert.equal((await request("/supplier-finance/invoices","POST",invoiceBody,"staff-fixture")).code,403);
+ const invoice=await request("/supplier-finance/invoices","POST",invoiceBody);
+ assert.equal(invoice.code,201,JSON.stringify(invoice.body));
+ const paymentBody={amount:"24",method:"upi",reference:"HTTP-SUP-UTR",entry_date:"2020-01-15"};
+ const supplierPaymentKey=randomUUID(),payRoute="/supplier-finance/invoices/"+invoice.body+"/payments";
+ assert.equal((await request(payRoute,"POST",paymentBody,"staff-fixture")).code,403);
+ const supplierPayment=await request(payRoute,"POST",paymentBody,"admin-fixture",supplierPaymentKey);
+ assert.equal(supplierPayment.code,201,JSON.stringify(supplierPayment.body));
+ assert.equal((await request(payRoute,"POST",paymentBody,"admin-fixture",supplierPaymentKey)).body,supplierPayment.body);
+ const supplierReturn=await request("/supplier-finance/invoices/"+invoice.body+"/returns","POST",{reference:"CN-HTTP",reason:"Damaged",amount:"12",items:[{product_id:product,quantity:1}]});
+ assert.equal(supplierReturn.code,201,JSON.stringify(supplierReturn.body));
+ const supplierRefund=await request("/supplier-finance/invoices/"+invoice.body+"/refunds","POST",{amount:"12",method:"cash",entry_date:"2020-01-16",original_id:supplierPayment.body});
+ assert.equal(supplierRefund.code,201,JSON.stringify(supplierRefund.body));
+ const workspace=await request("/supplier-finance");assert.equal(workspace.code,200);assert.equal(workspace.body.receipts[0].balance.refund_due,0);
+ const supplierReport=await request("/supplier-finance/report?start=2020-01-01&end=2020-01-31");
+ assert.equal(supplierReport.code,200);assert.equal(Number(supplierReport.body.period_supplier_payments),24);assert.equal(Number(supplierReport.body.period_supplier_refunds),12);
+ const reconciled=await request("/finance/reconciliation?start=2020-01-01&end=2020-01-31");assert.equal(Number(reconciled.body.net_cash),-12);
+
 });

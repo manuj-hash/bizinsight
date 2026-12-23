@@ -1,0 +1,13 @@
+const router=require("express").Router();
+const protect=require("../middleware/authMiddleware");
+const {requirePermission}=protect;
+const c=require("../controllers/supplierFinanceController");
+router.use(protect);
+router.get("/",requirePermission("supplier_finance.view"),c.workspace);
+router.get("/report",requirePermission("finance.reconcile"),c.report);
+router.post("/invoices",requirePermission("supplier_finance.invoice"),c.invoice);
+router.post("/invoices/:id/returns",requirePermission("supplier_finance.return"),c.credit);
+router.post("/invoices/:id/payments",requirePermission("supplier_finance.pay"),c.payment);
+router.post("/invoices/:id/refunds",requirePermission("supplier_finance.refund"),c.refund);
+router.post("/vouchers/:id/void",requirePermission("supplier_finance.void"),c.voidCash);
+module.exports=router;

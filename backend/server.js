@@ -79,6 +79,7 @@ app.use("/api/communication", require("./routes/communicationRoutes"));
 app.use("/api/finance", require("./routes/financeRoutes"));
 app.use("/api/payments", require("./routes/paymentRoutes"));
 app.use("/api/purchasing", require("./routes/purchasingRoutes"));
+app.use("/api/supplier-finance", require("./routes/supplierFinanceRoutes"));
 app.use("/api/returns", require("./routes/returnRoutes"));
 
 // Unknown API

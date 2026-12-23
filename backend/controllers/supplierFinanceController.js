@@ -1,0 +1,27 @@
+"use strict";
+const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const str=(v,n,required=true)=>typeof v==="string"&&v.trim().length<=n&&(!required||!!v.trim());
+const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+const money=v=>typeof v==="string"&&/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(v);
+const bad=res=>res.status(400).json({message:"Invalid supplier settlement details."});
+async function rpc(req,res,name,args,status=200){
+ res.set("Cache-Control","no-store");
+ try{const {data,error}=await req.adminDb.rpc(name,{p_actor:req.user.id,...args});
+ if(!error)return res.status(status).json(data);
+ const code={"42501":403,"22023":400,"23505":409,"P0002":404,"PGRST202":503}[error.code]||500;
+ return res.status(code).json({message:code===400?error.message:({403:"Supplier finance permission required.",409:"Duplicate or conflicting transaction.",404:"Record not found.",503:"Supplier finance migration is not installed.",500:"Unable to complete supplier finance request."}[code])});
+ }catch{return res.status(500).json({message:"Unable to complete supplier finance request."});}
+}
+const workspace=(req,res)=>{const offset=req.query.offset??"0";return typeof offset==="string"&&/^\d{1,9}$/.test(offset)?rpc(req,res,"supplier_finance_workspace",{p_offset:Number(offset)}):bad(res);};
+const invoice=(req,res)=>{const {receipt_id,reference,invoice_date,amount}=req.body||{},key=req.get("Idempotency-Key");
+ if(!uuid(key)||!uuid(receipt_id)||!str(reference,120)||!date(invoice_date)||!money(amount))return bad(res);
+ return rpc(req,res,"record_supplier_invoice",{p_key:key,p_receipt:receipt_id,p_ref:reference.trim(),p_date:invoice_date,p_amount:amount},201);};
+const credit=(req,res)=>{const {reference,reason,amount,items}=req.body||{},key=req.get("Idempotency-Key");
+ if(!uuid(key)||!uuid(req.params.id)||!str(reference,120)||!str(reason,250)||!money(amount)||!Array.isArray(items)||!items.length||items.length>100||items.some(i=>!i||!uuid(i.product_id)||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>2147483647)||new Set(items.map(i=>i.product_id.toLowerCase())).size!==items.length)return bad(res);
+ return rpc(req,res,"record_supplier_return",{p_key:key,p_invoice:req.params.id,p_ref:reference.trim(),p_reason:reason.trim(),p_amount:amount,p_items:items.map(({product_id,quantity})=>({product_id,quantity}))},201);};
+function cash(kind){return (req,res)=>{const {amount,method,reference="",entry_date,original_id=null}=req.body||{},key=req.get("Idempotency-Key");
+ if(!uuid(key)||!uuid(req.params.id)||!money(amount)||Number(amount)<=0||!date(entry_date)||!["cash","upi","bank_transfer","card","other"].includes(method)||!str(reference,120,method!=="cash")||(kind==="payment"?original_id!==null:!uuid(original_id)))return bad(res);
+ return rpc(req,res,"record_supplier_cash",{p_key:key,p_invoice:req.params.id,p_kind:kind,p_amount:amount,p_method:method,p_ref:reference.trim()||null,p_date:entry_date,p_original:original_id},201);};}
+const voidCash=(req,res)=>uuid(req.params.id)&&str(req.body?.reason,250)?rpc(req,res,"void_supplier_cash",{p_id:req.params.id,p_reason:req.body.reason.trim()}):bad(res);
+const report=(req,res)=>{const {start,end}=req.query;return date(start)&&date(end)&&start<=end&&Date.parse(end)-Date.parse(start)<=366*86400000?rpc(req,res,"supplier_accounting_report",{p_start:start,p_end:end}):bad(res);};
+module.exports={workspace,invoice,credit,payment:cash("payment"),refund:cash("refund"),voidCash,report};

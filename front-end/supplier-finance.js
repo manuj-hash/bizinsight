@@ -1,0 +1,48 @@
+"use strict";
+const $=id=>document.getElementById(id);
+let access,offset=0,total=0,busy=false;
+const can=p=>access&&(access.role==="admin"||access.permissions.has("supplier_finance."+p));
+const fmt=v=>Number(v).toLocaleString("en-IN",{style:"currency",currency:"INR"});
+const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+function el(tag,text,parent){const n=document.createElement(tag);if(text!==null)n.textContent=text;if(parent)parent.append(n);return n;}
+function msg(text,error=false){$("status").textContent=text;$("status").style.color=error?"#b42318":"#087c55";}
+async function api(path="",opts={}){const r=await fetch("/api/supplier-finance"+path,{...opts,headers:{Authorization:"Bearer "+sessionStorage.getItem("bizinsight_token"),"Content-Type":"application/json",...opts.headers},cache:"no-store"});const d=await r.json();if(!r.ok)throw new Error(d.message||"Request failed");return d;}
+function field(parent,label,type,value="",max){const wrap=el("label",label,parent),input=el("input",null,wrap);input.type=type;input.value=value;input.required=true;if(max)input.maxLength=max;return input;}
+function select(parent,label,options){const s=el("select",null,el("label",label,parent));for(const [v,l] of options)s.add(new Option(l,v));return s;}
+function action(parent,label,build,path,keyed=true){const b=el("button",label,parent);b.type="submit";parent.addEventListener("submit",async e=>{e.preventDefault();if(busy)return;busy=true;b.disabled=true;
+ try{const body=JSON.stringify(build());let key,storage;
+ if(keyed){const actor=JSON.parse(sessionStorage.getItem("bizinsight_user")||"{}").id||"session";storage="bizinsight_supplier_pending_"+actor+path;const pending=JSON.parse(sessionStorage.getItem(storage)||"null");
+ if(pending&&pending.body!==body&&!confirm("Previous request not confirmed. Check transaction history before starting another. Continue?"))return;
+ key=pending?.body===body?pending.key:crypto.randomUUID();sessionStorage.setItem(storage,JSON.stringify({body,key}));}
+ await api(path,{method:"POST",body,headers:key?{"Idempotency-Key":key}:{}});if(storage)sessionStorage.removeItem(storage);msg("Transaction recorded. History retained.");await load();
+ }catch(e){msg(e.message,true);}finally{busy=false;b.disabled=false;}});}
+function form(parent,title){const d=el("details",null,parent);el("summary",title,d);const f=el("form",null,d);f.className="fields";return f;}
+function cashForm(parent,r,kind){const b=r.balance,limit=kind==="payment"?b.outstanding:b.refund_due;if(Number(limit)<=0)return;
+ const f=form(parent,kind==="payment"?"Record supplier payment":"Record supplier cash refund");
+ const amount=field(f,"Amount (max "+fmt(limit)+")","number");amount.min=".01";amount.step=".01";amount.max=limit;
+ const method=select(f,"Method",["cash","upi","bank_transfer","card","other"].map(v=>[v,v.replaceAll("_"," ")]));
+ const ref=field(f,"Transaction reference (required except cash)","text","",120);ref.required=false;
+ const date=field(f,"Cash date","date",today());date.max=today();
+ const originals=r.cash.filter(c=>c.kind==="payment"&&!c.voided_at);
+ const original=kind==="refund"?select(f,"Original payment",originals.map(c=>[c.id,c.number+" · "+fmt(c.amount)])):null;
+ action(f,kind==="payment"?"Record payment":"Record received refund",()=>({amount:amount.value,method:method.value,reference:ref.value.trim(),entry_date:date.value,original_id:original?.value||null}),"/invoices/"+r.invoice_id+"/"+(kind==="payment"?"payments":"refunds"));
+}
+function render(data){total=data.total;$("receipts").replaceChildren();for(const r of data.receipts){
+ const card=el("article",null,$("receipts"));card.className="order";el("h3",r.supplier_name+" · "+r.order_number,card);el("p",r.number+" · "+r.order_status+" · Received value "+fmt(r.expected_amount),card);el("p","Purchase order outstanding "+fmt(r.order_outstanding)+" · Order refunds due "+fmt(r.order_refund_due),card);
+ if(!r.invoice_id){el("p","Unbilled — no supplier payable recorded yet.",card);if(can("invoice")){const f=form(card,"Record supplier invoice");const ref=field(f,"Supplier invoice number","text","",120),date=field(f,"Invoice date","date",today()),amount=field(f,"Actual invoice total","number",r.expected_amount);amount.min=0;amount.step=".01";date.max=today();action(f,"Match invoice",()=>({receipt_id:r.id,reference:ref.value.trim(),invoice_date:date.value,amount:amount.value}),"/invoices");}continue;}
+ const b=r.balance;el("p","Invoice "+r.invoice_ref+" · "+r.invoice_date+" · Gross "+fmt(b.gross)+" · Credit "+fmt(b.credit)+" · Net cash paid "+fmt(b.net_paid),card);el("h3","Outstanding "+fmt(b.outstanding)+" | Refund due "+fmt(b.refund_due),card);
+ if(can("pay"))cashForm(card,r,"payment");if(can("refund"))cashForm(card,r,"refund");
+ if(can("return")&&r.items.some(i=>i.quantity>i.returned)){const f=form(card,"Return goods with confirmed supplier credit");const fields=r.items.filter(i=>i.quantity>i.returned).map(i=>{const n=field(f,i.name+" (remaining "+(i.quantity-i.returned)+", "+fmt(i.unit_cost)+"/unit)","number",0);n.min=0;n.max=i.quantity-i.returned;n.step=1;return [i,n];});const ref=field(f,"Supplier credit note reference","text","",120),reason=field(f,"Return reason","text","",250),creditAmount=field(f,"Actual supplier credit amount","number");creditAmount.min=0;creditAmount.step=".01";
+ action(f,"Record return and credit",()=>({reference:ref.value.trim(),reason:reason.value.trim(),amount:creditAmount.value,items:fields.filter(([,n])=>Number(n.value)>0).map(([i,n])=>({product_id:i.product_id,quantity:Number(n.value)}))}),"/invoices/"+r.invoice_id+"/returns");}
+ for(const c of r.credits){el("p",c.number+" · Supplier credit "+c.credit_ref+" · "+fmt(c.amount)+" · "+c.reason+" · "+new Date(c.created_at).toLocaleString("en-IN"),card);el("p",c.items.map(i=>(r.items.find(p=>p.product_id===i.product_id)?.name||i.product_id)+": "+i.quantity).join(", "),card);}
+ for(const c of r.cash){const d=el("div",null,card);el("p",c.number+" · "+c.kind+" · "+fmt(c.amount)+" · "+c.method+" · "+(c.reference||"Cash")+" · "+c.date+(c.voided_at?" · VOID: "+c.void_reason+" by "+c.voided_by:""),d);
+ const print=el("button","Print voucher",d);print.type="button";print.className="secondary";print.addEventListener("click",()=>{const w=window.open("","_blank");if(!w){msg("Allow popups to print voucher.",true);return;}const doc=w.document;const h=doc.createElement("h1");h.textContent="BizInsight supplier "+c.kind+" voucher";doc.body.append(h);for(const v of [c.number,r.supplier_name,r.order_number,"Invoice "+r.invoice_ref,fmt(c.amount),c.method,c.reference||"Cash",c.date,c.voided_at?"VOID — "+c.void_reason:"Recorded"]){const p=doc.createElement("p");p.textContent=v;doc.body.append(p);}w.print();});
+ if(can("void")&&!c.voided_at){const f=form(d,"Void voucher");const reason=field(f,"Correction reason","text","",250);action(f,"Void (keep audit history)",()=>({reason:reason.value.trim()}),"/vouchers/"+c.id+"/void",false);}
+ }
+ }
+ if(!total)el("p","No purchase receipts yet.",$("receipts"));$("page").textContent=total?(offset+1)+"–"+Math.min(total,offset+50)+" of "+total:"0 receipts";$("prev").disabled=offset===0;$("next").disabled=offset+50>=total;
+}
+async function load(){try{render(await api("?offset="+offset));}catch(e){msg(e.message,true);}}
+$("prev").onclick=()=>{if(!busy){offset=Math.max(0,offset-50);load();}};$("next").onclick=()=>{if(!busy&&offset+50<total){offset+=50;load();}};
+$("logout").onclick=()=>sessionStorage.clear();
+document.addEventListener("bizinsight:access-ready",e=>{access=e.detail;if(can("view")){$("workspace").hidden=false;load();}});

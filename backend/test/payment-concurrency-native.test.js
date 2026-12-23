@@ -9,7 +9,7 @@ const fs=require("node:fs");
 const os=require("node:os");
 const path=require("node:path");
 const {randomUUID}=require("node:crypto");
-const {setup,admin,order,order2}=require("../test-support/paymentFixture");
+const {setup,admin,order,order2,product}=require("../test-support/paymentFixture");
 const run=promisify(execFile);
 const pgConfig=spawnSync("pg_config",["--bindir"],{encoding:"utf8"});
 const bin=pgConfig.status===0?pgConfig.stdout.trim():"";
@@ -38,4 +38,23 @@ test("native PostgreSQL independent sessions contend on payment request and orde
  assert.match(results.find(x=>x.status==="rejected").reason.stderr,/exceeds outstanding/);
  assert.equal((await sql("SELECT count(*) FROM order_payments WHERE order_id='"+order2+"'")).stdout.trim(),"1");
  const ledger=(await sql("SELECT count(*) FROM finance_entries WHERE source_type='order_payment'")).stdout.trim();assert.equal(ledger,"2");
+ // Supplier transactions use the same isolated database; contend on a new purchase order.
+ const migration=prefix=>fs.readFileSync(path.join(__dirname,"../migrations",fs.readdirSync(path.join(__dirname,"../migrations")).find(x=>x.startsWith(prefix))),"utf8");
+ fs.writeFileSync(fixtureFile,"ALTER TABLE products ADD COLUMN name text DEFAULT 'Product',ADD COLUMN sku text DEFAULT 'SKU',ADD COLUMN is_active boolean DEFAULT true,ADD COLUMN cost_price numeric DEFAULT 10;"+migration("20261223065956")+migration("20261223072000"));
+ await pg("psql",["-X","-qAt","-v","ON_ERROR_STOP=1","-h",socket,"-p","5432","-U","fixture_admin","-d","postgres","-f",fixtureFile]);
+ const service=async statement=>(await sql("SET ROLE service_role;"+statement)).stdout.trim();
+ const supplier=await service(`SELECT (public.save_bizinsight_supplier('${admin}',NULL,'NATIVE','Native supplier',NULL,NULL,NULL,true)).id;`);
+ const po=await service(`SELECT public.create_purchase_order('${admin}','${randomUUID()}','${supplier}','[{"product_id":"${product}","quantity":10,"unit_cost":10}]',NULL);`);
+ const receipt=await service(`SELECT public.receive_purchase_order('${admin}','${randomUUID()}','${po}','[{"product_id":"${product}","quantity":10}]',NULL);`);
+ const invoice=await service(`SELECT public.record_supplier_invoice('${admin}','${randomUUID()}','${receipt}','INV-NATIVE','2020-01-01',100);`);
+ const supplierPay=(key,amount)=>`SELECT public.record_supplier_cash('${admin}','${key}','${invoice}','payment',${amount},'cash',NULL,'2020-02-01',NULL);`;
+ const sk=randomUUID();
+ const [sa,sb]=await Promise.all([service("BEGIN;"+supplierPay(sk,40)+"SELECT pg_sleep(1);COMMIT;"),service(supplierPay(sk,40))]);
+ assert.equal(sa,sb);
+ const supplierRace=await Promise.allSettled([service("BEGIN;"+supplierPay(randomUUID(),60)+"SELECT pg_sleep(1);COMMIT;"),service(supplierPay(randomUUID(),60))]);
+ assert.equal(supplierRace.filter(x=>x.status==="fulfilled").length,1);
+ assert.match(supplierRace.find(x=>x.status==="rejected").reason.stderr,/exceeds outstanding/);
+ assert.equal(await service("SELECT count(*) FROM supplier_cash"),"2");
+ assert.equal(await service("SELECT outstanding FROM private.supplier_balance('"+invoice+"')"),"0.00");
+
 });

@@ -43,7 +43,7 @@ function draw(report){
             });action.append(button);
         }else if(item.source_type==="order_payment"||item.source_type==="order_refund"){
             action.textContent="Order payments";
-        }else action.textContent="—";
+        }else if(item.source_type==="supplier_payment"||item.source_type==="supplier_refund"){action.textContent="Supplier payables";}else action.textContent="—";
     }
     $("pageInfo").textContent=total?(offset+1)+"–"+Math.min(total,offset+50)+" of "+total:"0 entries";
     $("previous").disabled=offset===0;$("next").disabled=offset+50>=total;
@@ -79,11 +79,20 @@ async function reconcile(){
  if(!allowed("finance.reconcile"))return;
  try{
   const data=await api("/reconciliation?"+new URLSearchParams({start:$("reconcileStart").value,end:$("reconcileEnd").value}));
-  const metrics=$("reconciliationMetrics");metrics.replaceChildren();
-  for(const [label,value] of [["Completed order value",data.gross_order_value],["Return credits",data.return_credits],["Net order value",data.net_order_value],["Net sales excluding tax",data.net_sales_ex_tax],["Estimated cost of goods",data.estimated_cogs],["Estimated gross margin",data.estimated_gross_margin],["Order receipts",data.order_receipts],["Order cash refunds",data.order_refunds],["Other recorded cash expenses",data.manual_expense],["Net recorded cash",data.net_cash]]){
+  const metrics=$("reconciliationMetrics");metrics.replaceChildren();$("supplierMetrics").replaceChildren();$("supplierCoverage").textContent="";
+  for(const [label,value] of [["Completed order value",data.gross_order_value],["Return credits",data.return_credits],["Net order value",data.net_order_value],["Net sales excluding tax",data.net_sales_ex_tax],["Estimated COGS (sale-time catalog snapshots)",data.estimated_cogs],["Estimated gross margin",data.estimated_gross_margin],["Order receipts",data.order_receipts],["Order cash refunds",data.order_refunds],["Manual recorded cash expenses",data.manual_expense],["Net recorded cash",data.net_cash]]){
    const card=document.createElement("div");card.className="metric";const caption=document.createElement("span");caption.textContent=label;const strong=document.createElement("strong");strong.textContent=value===null?"Unavailable":formatMoney(value);card.append(caption,strong);metrics.append(card);
   }
   $("costCoverage").textContent=data.unknown_cost_lines+" of "+data.line_count+" sales lines lack reliable cost snapshots. "+data.orders_without_lines+" completed orders have no line records. Gross margin is withheld when costs are incomplete.";
+  const params=new URLSearchParams({start:$("reconcileStart").value,end:$("reconcileEnd").value});
+  const response=await fetch("/api/supplier-finance/report?"+params,{headers:{Authorization:"Bearer "+sessionStorage.getItem("bizinsight_token")},cache:"no-store"});
+  if(!response.ok)throw new Error("Supplier accounting report unavailable.");
+  const supplier=await response.json(), panel=$("supplierMetrics");panel.replaceChildren();
+  for(const [label,value] of [["Recorded supplier invoices",supplier.invoice_total],["Confirmed supplier credits",supplier.credit_total],["Net supplier cash paid",supplier.net_paid],["Outstanding payables",supplier.outstanding],["Supplier refunds due",supplier.refund_due],["Unbilled goods receipt value",supplier.unbilled_receipt_value],["Period supplier cash payments",supplier.period_supplier_payments],["Period supplier cash refunds",supplier.period_supplier_refunds],["Estimated on-hand inventory (known catalog cost only)",supplier.estimated_inventory_known_value]]){
+   const card=document.createElement("div");card.className="metric";const caption=document.createElement("span");caption.textContent=label;const strong=document.createElement("strong");strong.textContent=formatMoney(value);card.append(caption,strong);panel.append(card);
+  }
+  $("supplierCoverage").textContent=supplier.unknown_inventory_units+" units have no usable catalog cost. Inventory valuation uses current catalog costs, not verified lot costing. Supplier balances are all-time; cash movements follow the selected dates. Gross margin excludes supplier cash movements and is not accounting net profit.";
+
  }catch(error){status(error.message,true);}
 }
 $("reconciliationFilter").addEventListener("submit",event=>{event.preventDefault();reconcile();});
