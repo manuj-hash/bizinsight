@@ -15,17 +15,38 @@ CREATE TABLE public.supplier_invoices(
  supplier_id uuid NOT NULL REFERENCES public.suppliers(id),
  invoice_ref text NOT NULL CHECK(length(btrim(invoice_ref)) BETWEEN 1 AND 120),
  invoice_date date NOT NULL, amount numeric(14,2) NOT NULL CHECK(amount>=0),
+ goods_amount numeric(14,2) NOT NULL CHECK(goods_amount>=0),
+ tax_amount numeric(14,2) NOT NULL CHECK(tax_amount>=0),
+ freight_amount numeric(14,2) NOT NULL CHECK(freight_amount>=0),
+ other_charges numeric(14,2) NOT NULL CHECK(other_charges>=0),
+ CHECK(amount=goods_amount+tax_amount+freight_amount+other_charges),
  created_by uuid NOT NULL REFERENCES public.profiles(id), created_at timestamptz NOT NULL DEFAULT now(),
  request_key uuid NOT NULL, UNIQUE(created_by,request_key)
 );
 CREATE UNIQUE INDEX supplier_invoice_ref ON public.supplier_invoices(supplier_id,lower(invoice_ref));
+-- Each receipt can be matched to exactly one invoice; invoices may span orders
+-- belonging to the same supplier. Store the agreed net goods value per receipt.
+CREATE TABLE public.supplier_invoice_receipts(
+ receipt_id uuid PRIMARY KEY REFERENCES public.purchase_receipts(id),
+ invoice_id uuid NOT NULL REFERENCES public.supplier_invoices(id),
+ goods_amount numeric(14,2) NOT NULL CHECK(goods_amount>=0),
+ UNIQUE(invoice_id,receipt_id)
+);
+CREATE INDEX supplier_invoice_receipts_invoice ON public.supplier_invoice_receipts(invoice_id);
 CREATE TABLE public.supplier_returns(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), number text NOT NULL UNIQUE,
  invoice_id uuid NOT NULL REFERENCES public.supplier_invoices(id),
+ receipt_id uuid NOT NULL REFERENCES public.purchase_receipts(id),
+ FOREIGN KEY(invoice_id,receipt_id) REFERENCES public.supplier_invoice_receipts(invoice_id,receipt_id),
  supplier_id uuid NOT NULL REFERENCES public.suppliers(id),
  credit_ref text NOT NULL CHECK(length(btrim(credit_ref)) BETWEEN 1 AND 120),
  reason text NOT NULL CHECK(length(btrim(reason)) BETWEEN 1 AND 250),
  amount numeric(14,2) NOT NULL CHECK(amount>=0), request_items jsonb NOT NULL,
+ goods_amount numeric(14,2) NOT NULL CHECK(goods_amount>=0),
+ tax_amount numeric(14,2) NOT NULL CHECK(tax_amount>=0),
+ freight_amount numeric(14,2) NOT NULL CHECK(freight_amount>=0),
+ other_charges numeric(14,2) NOT NULL CHECK(other_charges>=0),
+ CHECK(amount=goods_amount+tax_amount+freight_amount+other_charges),
  created_by uuid NOT NULL REFERENCES public.profiles(id),created_at timestamptz NOT NULL DEFAULT now(),
  request_key uuid NOT NULL,UNIQUE(created_by,request_key)
 );
@@ -50,11 +71,12 @@ CREATE INDEX supplier_cash_original ON public.supplier_cash(original_id);
 CREATE UNIQUE INDEX supplier_cash_reference ON public.finance_entries(source_type,payment_method,lower(reference))
  WHERE source_type IN ('supplier_payment','supplier_refund') AND payment_method<>'cash' AND voided_at IS NULL;
 ALTER TABLE public.supplier_invoices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.supplier_invoice_receipts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.supplier_returns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.supplier_return_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.supplier_cash ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.supplier_invoices,public.supplier_returns,public.supplier_return_items,public.supplier_cash FROM PUBLIC,anon,authenticated,service_role;
-GRANT SELECT,INSERT ON public.supplier_invoices,public.supplier_returns,public.supplier_return_items,public.supplier_cash TO service_role;
+REVOKE ALL ON public.supplier_invoices,public.supplier_invoice_receipts,public.supplier_returns,public.supplier_return_items,public.supplier_cash FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,INSERT ON public.supplier_invoices,public.supplier_invoice_receipts,public.supplier_returns,public.supplier_return_items,public.supplier_cash TO service_role;
 
 -- Goods returned before invoicing are physical movements, not financial credits.
 CREATE TABLE public.supplier_unbilled_returns(
@@ -107,7 +129,7 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Receipt not found'; END IF;
  SELECT * INTO o FROM public.purchase_orders WHERE id=pr.order_id FOR UPDATE;
  -- Serializes with invoice creation for the same purchase order.
- IF EXISTS(SELECT 1 FROM public.supplier_invoices WHERE receipt_id=pr.id) THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invoice already recorded; use the supplier credit workflow'; END IF;
+ IF EXISTS(SELECT 1 FROM public.supplier_invoice_receipts WHERE receipt_id=pr.id) THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invoice already recorded; use the supplier credit workflow'; END IF;
  FOR item IN SELECT * FROM jsonb_to_recordset(normalized) AS x(product_id uuid,quantity numeric) ORDER BY product_id LOOP
   SELECT ri.quantity,pi.unit_cost INTO line FROM public.purchase_receipt_items ri JOIN public.purchase_order_items pi ON pi.order_id=o.id AND pi.product_id=ri.product_id WHERE ri.receipt_id=pr.id AND ri.product_id=item.product_id;
   IF NOT FOUND OR item.quantity IS NULL OR item.quantity<=0 OR trunc(item.quantity)<>item.quantity OR item.quantity>2147483647 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invalid returned quantity'; END IF;
@@ -142,52 +164,71 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
  FROM public.supplier_cash s JOIN public.finance_entries f ON f.id=s.finance_entry_id WHERE s.invoice_id=i.id AND f.voided_at IS NULL)p
  WHERE i.id=p_invoice
 $$;
-CREATE FUNCTION public.record_supplier_invoice(p_actor uuid,p_key uuid,p_receipt uuid,p_ref text,p_date date,p_amount numeric)
+CREATE FUNCTION public.record_supplier_invoice_group(p_actor uuid,p_key uuid,p_receipts jsonb,p_ref text,p_date date,p_amount numeric,p_tax numeric,p_freight numeric,p_charges numeric)
 RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
-DECLARE r public.purchase_receipts%ROWTYPE; o public.purchase_orders%ROWTYPE; i public.supplier_invoices%ROWTYPE; expected numeric;
+DECLARE i public.supplier_invoices%ROWTYPE; expected numeric; receipts uuid[]; saved uuid[]; supplier uuid; supplier_count integer; receipt_count integer;
 BEGIN
  IF NOT private.finance_allowed(p_actor,'supplier_finance.invoice') THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='Invoice permission required'; END IF;
- IF p_key IS NULL OR p_ref IS NULL OR length(btrim(p_ref)) NOT BETWEEN 1 AND 120 OR p_date IS NULL OR p_date>(now() AT TIME ZONE 'Asia/Kolkata')::date OR p_amount IS NULL OR NOT(p_amount>=0 AND p_amount<1000000000000) OR round(p_amount,2)<>p_amount THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invalid invoice'; END IF;
+ IF p_key IS NULL OR p_ref IS NULL OR length(btrim(p_ref)) NOT BETWEEN 1 AND 120 OR p_date IS NULL OR p_date>(now() AT TIME ZONE 'Asia/Kolkata')::date OR jsonb_typeof(p_receipts) IS DISTINCT FROM 'array' OR EXISTS(SELECT 1 FROM unnest(ARRAY[p_amount,p_tax,p_freight,p_charges]) n WHERE n IS NULL OR NOT(n>=0 AND n<1000000000000) OR round(n,2)<>n) THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invalid invoice'; END IF;
+ IF jsonb_array_length(p_receipts) NOT BETWEEN 1 AND 50 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Choose 1–50 receipts'; END IF;
+ SELECT array_agg(DISTINCT value::uuid ORDER BY value::uuid) INTO receipts FROM jsonb_array_elements_text(p_receipts);
+ IF cardinality(receipts)<>jsonb_array_length(p_receipts) OR array_position(receipts,NULL) IS NOT NULL THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Duplicate or missing receipt'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('supplier-invoice:'||p_actor||':'||p_key,0));
  SELECT * INTO i FROM public.supplier_invoices WHERE created_by=p_actor AND request_key=p_key;
  IF FOUND THEN
- IF (i.receipt_id,i.invoice_ref,i.invoice_date,i.amount) IS DISTINCT FROM (p_receipt,btrim(p_ref),p_date,p_amount) THEN RAISE EXCEPTION USING ERRCODE='23505',MESSAGE='Invoice key conflict'; END IF; RETURN i.id; END IF;
- SELECT * INTO r FROM public.purchase_receipts WHERE id=p_receipt;
- IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Receipt not found'; END IF;
- SELECT * INTO o FROM public.purchase_orders WHERE id=r.order_id FOR UPDATE;
- SELECT private.receipt_net_value(r.id) INTO expected;
- IF expected IS DISTINCT FROM p_amount THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invoice must match received quantity at agreed cost net of unbilled returns'; END IF;
- INSERT INTO public.supplier_invoices(receipt_id,supplier_id,invoice_ref,invoice_date,amount,created_by,request_key) VALUES(r.id,o.supplier_id,btrim(p_ref),p_date,p_amount,p_actor,p_key) RETURNING * INTO i;
+  SELECT array_agg(receipt_id ORDER BY receipt_id) INTO saved FROM public.supplier_invoice_receipts WHERE invoice_id=i.id;
+  IF (saved,i.invoice_ref,i.invoice_date,i.amount,i.tax_amount,i.freight_amount,i.other_charges) IS DISTINCT FROM (receipts,btrim(p_ref),p_date,p_amount,p_tax,p_freight,p_charges) THEN RAISE EXCEPTION USING ERRCODE='23505',MESSAGE='Invoice key conflict'; END IF;
+  RETURN i.id;
+ END IF;
+ -- Acquire all PO locks in deterministic order, including pre-invoice return writers.
+ PERFORM 1 FROM public.purchase_orders o WHERE o.id IN (SELECT order_id FROM public.purchase_receipts WHERE id=ANY(receipts)) ORDER BY o.id FOR UPDATE;
+ SELECT count(*),count(DISTINCT o.supplier_id),(array_agg(o.supplier_id))[1] INTO receipt_count,supplier_count,supplier FROM public.purchase_receipts r JOIN public.purchase_orders o ON o.id=r.order_id WHERE r.id=ANY(receipts);
+ IF receipt_count<>cardinality(receipts) THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Receipt not found'; END IF;
+ IF supplier_count<>1 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='All invoice receipts must belong to the same supplier'; END IF;
+ IF EXISTS(SELECT 1 FROM public.supplier_invoice_receipts WHERE receipt_id=ANY(receipts)) THEN RAISE EXCEPTION USING ERRCODE='23505',MESSAGE='Receipt already matched to an invoice'; END IF;
+ SELECT sum(private.receipt_net_value(r)) INTO expected FROM unnest(receipts) r;
+ IF expected+p_tax+p_freight+p_charges IS DISTINCT FROM p_amount THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invoice must match received quantity at agreed cost net of unbilled returns plus explicit charges'; END IF;
+ INSERT INTO public.supplier_invoices(receipt_id,supplier_id,invoice_ref,invoice_date,amount,goods_amount,tax_amount,freight_amount,other_charges,created_by,request_key) VALUES(receipts[1],supplier,btrim(p_ref),p_date,p_amount,expected,p_tax,p_freight,p_charges,p_actor,p_key) RETURNING * INTO i;
+ INSERT INTO public.supplier_invoice_receipts(receipt_id,invoice_id,goods_amount) SELECT r,i.id,private.receipt_net_value(r) FROM unnest(receipts) r;
  RETURN i.id;
 END $$;
+-- Keep the existing single-receipt RPC as a compatibility wrapper.
+CREATE FUNCTION public.record_supplier_invoice(p_actor uuid,p_key uuid,p_receipt uuid,p_ref text,p_date date,p_amount numeric)
+RETURNS uuid LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$
+ SELECT public.record_supplier_invoice_group(p_actor,p_key,jsonb_build_array(p_receipt),p_ref,p_date,p_amount,0,0,0)
+$$;
 
-CREATE FUNCTION public.record_supplier_return(p_actor uuid,p_key uuid,p_invoice uuid,p_ref text,p_reason text,p_amount numeric,p_items jsonb)
+CREATE FUNCTION public.record_supplier_receipt_return(p_actor uuid,p_key uuid,p_invoice uuid,p_receipt uuid,p_ref text,p_reason text,p_amount numeric,p_items jsonb,p_tax numeric,p_freight numeric,p_charges numeric)
 RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
-DECLARE i public.supplier_invoices%ROWTYPE; r public.supplier_returns%ROWTYPE; item record; line record; already numeric; stock integer; expected numeric:=0; new_id uuid:=gen_random_uuid(); normalized jsonb;
+DECLARE i public.supplier_invoices%ROWTYPE; r public.supplier_returns%ROWTYPE; item record; line record; already numeric; stock integer; expected numeric:=0; new_id uuid:=gen_random_uuid(); normalized jsonb; used record;
 BEGIN
  IF NOT private.finance_allowed(p_actor,'supplier_finance.return') THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='Supplier return permission required'; END IF;
- IF p_key IS NULL OR p_ref IS NULL OR length(btrim(p_ref)) NOT BETWEEN 1 AND 120 OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 1 AND 250 OR p_amount IS NULL OR NOT(p_amount>=0 AND p_amount<1000000000000) OR round(p_amount,2)<>p_amount OR jsonb_typeof(p_items) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invalid supplier return'; END IF;
+ IF p_key IS NULL OR p_receipt IS NULL OR EXISTS(SELECT 1 FROM unnest(ARRAY[p_tax,p_freight,p_charges]) n WHERE n IS NULL OR NOT(n>=0 AND n<1000000000000) OR round(n,2)<>n) OR p_ref IS NULL OR length(btrim(p_ref)) NOT BETWEEN 1 AND 120 OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 1 AND 250 OR p_amount IS NULL OR NOT(p_amount>=0 AND p_amount<1000000000000) OR round(p_amount,2)<>p_amount OR jsonb_typeof(p_items) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invalid supplier return'; END IF;
  IF jsonb_array_length(p_items) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Select returned products'; END IF;
  SELECT jsonb_agg(value ORDER BY value->>'product_id') INTO normalized FROM jsonb_array_elements(p_items);
  IF (SELECT count(DISTINCT (value->>'product_id')::uuid) FROM jsonb_array_elements(normalized))<>jsonb_array_length(normalized) THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Duplicate or missing returned product'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('supplier-return:'||p_actor||':'||p_key,0));
  SELECT * INTO r FROM public.supplier_returns WHERE created_by=p_actor AND request_key=p_key;
  IF FOUND THEN
- IF (r.invoice_id,r.credit_ref,r.reason,r.amount,r.request_items) IS DISTINCT FROM (p_invoice,btrim(p_ref),btrim(p_reason),p_amount,normalized) THEN RAISE EXCEPTION USING ERRCODE='23505',MESSAGE='Return key conflict'; END IF; RETURN r.id; END IF;
+ IF (r.invoice_id,r.receipt_id,r.credit_ref,r.reason,r.amount,r.request_items,r.tax_amount,r.freight_amount,r.other_charges) IS DISTINCT FROM (p_invoice,p_receipt,btrim(p_ref),btrim(p_reason),p_amount,normalized,p_tax,p_freight,p_charges) THEN RAISE EXCEPTION USING ERRCODE='23505',MESSAGE='Return key conflict'; END IF; RETURN r.id; END IF;
  SELECT * INTO i FROM public.supplier_invoices WHERE id=p_invoice;
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Invoice not found'; END IF;
- PERFORM 1 FROM public.purchase_orders o JOIN public.purchase_receipts pr ON pr.order_id=o.id WHERE pr.id=i.receipt_id FOR UPDATE OF o;
+ PERFORM pg_advisory_xact_lock(hashtextextended('supplier-invoice-settle:'||i.id,0));
+ IF NOT EXISTS(SELECT 1 FROM public.supplier_invoice_receipts WHERE invoice_id=i.id AND receipt_id=p_receipt) THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Receipt does not belong to this invoice'; END IF;
+ SELECT coalesce(sum(tax_amount),0) tax,coalesce(sum(freight_amount),0) freight,coalesce(sum(other_charges),0) charges INTO used FROM public.supplier_returns WHERE invoice_id=i.id;
+ IF used.tax+p_tax>i.tax_amount OR used.freight+p_freight>i.freight_amount OR used.charges+p_charges>i.other_charges THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Credit exceeds original invoice charges'; END IF;
+ PERFORM 1 FROM public.purchase_orders o JOIN public.purchase_receipts pr ON pr.order_id=o.id WHERE pr.id=p_receipt FOR UPDATE OF o;
  -- Validate and lock stock in the same order as receiving and sales.
  FOR item IN SELECT * FROM jsonb_to_recordset(normalized) AS x(product_id uuid,quantity numeric) ORDER BY product_id LOOP
- SELECT ri.quantity,pi.unit_cost INTO line FROM public.purchase_receipt_items ri JOIN public.purchase_receipts pr ON pr.id=ri.receipt_id JOIN public.purchase_order_items pi ON pi.order_id=pr.order_id AND pi.product_id=ri.product_id WHERE ri.receipt_id=i.receipt_id AND ri.product_id=item.product_id;
+ SELECT ri.quantity,pi.unit_cost INTO line FROM public.purchase_receipt_items ri JOIN public.purchase_receipts pr ON pr.id=ri.receipt_id JOIN public.purchase_order_items pi ON pi.order_id=pr.order_id AND pi.product_id=ri.product_id WHERE ri.receipt_id=p_receipt AND ri.product_id=item.product_id;
  IF NOT FOUND OR item.quantity IS NULL OR item.quantity<=0 OR trunc(item.quantity)<>item.quantity THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invalid returned quantity'; END IF;
- SELECT coalesce(sum(ri.quantity),0) INTO already FROM public.supplier_return_items ri JOIN public.supplier_returns sr ON sr.id=ri.return_id WHERE sr.invoice_id=i.id AND ri.product_id=item.product_id;
+ SELECT coalesce(sum(ri.quantity),0) INTO already FROM public.supplier_return_items ri JOIN public.supplier_returns sr ON sr.id=ri.return_id WHERE sr.invoice_id=i.id AND sr.receipt_id=p_receipt AND ri.product_id=item.product_id;
  SELECT stock_quantity INTO stock FROM public.products WHERE id=item.product_id FOR UPDATE;
- IF item.quantity>line.quantity-private.receipt_pre_return_quantity(i.receipt_id,item.product_id)-already OR item.quantity>stock THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Return exceeds received quantity or stock on hand'; END IF;
+ IF item.quantity>line.quantity-private.receipt_pre_return_quantity(p_receipt,item.product_id)-already OR item.quantity>stock THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Return exceeds received quantity or stock on hand'; END IF;
  expected:=expected+item.quantity*line.unit_cost;
  END LOOP;
- IF expected IS DISTINCT FROM p_amount THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Credit must match returned quantity at agreed cost'; END IF;
- INSERT INTO public.supplier_returns(id,number,invoice_id,supplier_id,credit_ref,reason,amount,request_items,created_by,request_key) VALUES(new_id,'SCN-'||upper(replace(new_id::text,'-','')),i.id,i.supplier_id,btrim(p_ref),btrim(p_reason),expected,normalized,p_actor,p_key);
+ IF expected+p_tax+p_freight+p_charges IS DISTINCT FROM p_amount THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Credit must match returned quantity at agreed cost plus confirmed credited charges'; END IF;
+ INSERT INTO public.supplier_returns(id,number,invoice_id,receipt_id,supplier_id,credit_ref,reason,amount,goods_amount,tax_amount,freight_amount,other_charges,request_items,created_by,request_key) VALUES(new_id,'SCN-'||upper(replace(new_id::text,'-','')),i.id,p_receipt,i.supplier_id,btrim(p_ref),btrim(p_reason),p_amount,expected,p_tax,p_freight,p_charges,normalized,p_actor,p_key);
  PERFORM set_config('bizinsight.allow_stock_change','true',true);
  PERFORM set_config('bizinsight.movement_type','adjustment',true);
  PERFORM set_config('bizinsight.movement_reason','Supplier return: '||btrim(p_reason),true);
@@ -195,10 +236,21 @@ BEGIN
  PERFORM set_config('bizinsight.reference_id',new_id::text,true);
  PERFORM set_config('bizinsight.created_by',p_actor::text,true);
  FOR item IN SELECT * FROM jsonb_to_recordset(normalized) AS x(product_id uuid,quantity numeric) ORDER BY product_id LOOP
- INSERT INTO public.supplier_return_items SELECT new_id,item.product_id,item.quantity::integer,pi.unit_cost FROM public.purchase_order_items pi JOIN public.purchase_receipts pr ON pr.order_id=pi.order_id WHERE pr.id=i.receipt_id AND pi.product_id=item.product_id;
+ INSERT INTO public.supplier_return_items SELECT new_id,item.product_id,item.quantity::integer,pi.unit_cost FROM public.purchase_order_items pi JOIN public.purchase_receipts pr ON pr.order_id=pi.order_id WHERE pr.id=p_receipt AND pi.product_id=item.product_id;
  UPDATE public.products SET stock_quantity=stock_quantity-item.quantity::integer,updated_at=now() WHERE id=item.product_id;
  END LOOP;
  RETURN new_id;
+END $$;
+
+CREATE FUNCTION public.record_supplier_return(p_actor uuid,p_key uuid,p_invoice uuid,p_ref text,p_reason text,p_amount numeric,p_items jsonb)
+RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE receipt uuid;
+BEGIN
+ IF NOT private.finance_allowed(p_actor,'supplier_finance.return') THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='Supplier return permission required'; END IF;
+ SELECT receipt_id INTO receipt FROM public.supplier_invoices WHERE id=p_invoice;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Invoice not found'; END IF;
+ IF (SELECT count(*) FROM public.supplier_invoice_receipts WHERE invoice_id=p_invoice)>1 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Select the receipt for this consolidated invoice'; END IF;
+ RETURN public.record_supplier_receipt_return(p_actor,p_key,p_invoice,receipt,p_ref,p_reason,p_amount,p_items,0,0,0);
 END $$;
 
 CREATE FUNCTION public.record_supplier_cash(p_actor uuid,p_key uuid,p_invoice uuid,p_kind text,p_amount numeric,p_method text,p_ref text,p_date date,p_original uuid)
@@ -216,7 +268,7 @@ BEGIN
  IF NOT FOUND OR (s.invoice_id,s.kind,f.amount,f.payment_method,f.reference,f.entry_date,s.original_id) IS DISTINCT FROM (p_invoice,p_kind,p_amount,p_method,p_ref,p_date,p_original) THEN RAISE EXCEPTION USING ERRCODE='23505',MESSAGE='Cash request key conflict'; END IF; RETURN s.id; END IF;
  SELECT * INTO i FROM public.supplier_invoices WHERE id=p_invoice;
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Invoice not found'; END IF;
- PERFORM 1 FROM public.purchase_orders o JOIN public.purchase_receipts pr ON pr.order_id=o.id WHERE pr.id=i.receipt_id FOR UPDATE OF o;
+ PERFORM pg_advisory_xact_lock(hashtextextended('supplier-invoice-settle:'||i.id,0));
  SELECT * INTO b FROM private.supplier_balance(i.id);
  IF p_kind='payment' AND p_amount>b.outstanding THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Payment exceeds outstanding payable'; END IF;
  IF p_kind='refund' THEN
@@ -237,7 +289,7 @@ BEGIN
  IF p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 1 AND 250 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Void reason required'; END IF;
  SELECT * INTO s FROM public.supplier_cash WHERE id=p_id;
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='Voucher not found'; END IF;
- PERFORM 1 FROM public.purchase_orders o JOIN public.purchase_receipts pr ON pr.order_id=o.id JOIN public.supplier_invoices i ON i.receipt_id=pr.id WHERE i.id=s.invoice_id FOR UPDATE OF o;
+ PERFORM pg_advisory_xact_lock(hashtextextended('supplier-invoice-settle:'||s.invoice_id,0));
  SELECT * INTO f FROM public.finance_entries WHERE id=s.finance_entry_id FOR UPDATE;
  IF f.voided_at IS NOT NULL THEN
  IF f.voided_by=p_actor AND f.void_reason=btrim(p_reason) THEN RETURN s.id; END IF;
@@ -254,17 +306,18 @@ BEGIN
  IF NOT private.finance_allowed(p_actor,'supplier_finance.view') THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='Supplier finance view permission required'; END IF;
  IF p_offset IS NULL OR p_offset<0 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invalid offset'; END IF;
  SELECT jsonb_build_object('total',(SELECT count(*) FROM public.purchase_receipts),'receipts',coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb)) INTO result FROM (
- SELECT pr.id,pr.number,pr.created_at,o.number AS order_number,o.status AS order_status,s.name AS supplier_name,
+ SELECT pr.id,pr.number,pr.created_at,o.number AS order_number,o.status AS order_status,s.name AS supplier_name,s.id AS supplier_id,
  private.receipt_net_value(pr.id)::text AS expected_amount,
- i.id AS invoice_id,i.invoice_ref,i.invoice_date,to_jsonb(b) AS balance,
- (SELECT coalesce(sum(b2.outstanding),0)::text FROM public.supplier_invoices i2 JOIN public.purchase_receipts pr2 ON pr2.id=i2.receipt_id CROSS JOIN LATERAL private.supplier_balance(i2.id) b2 WHERE pr2.order_id=o.id) AS order_outstanding,
- (SELECT coalesce(sum(b2.refund_due),0)::text FROM public.supplier_invoices i2 JOIN public.purchase_receipts pr2 ON pr2.id=i2.receipt_id CROSS JOIN LATERAL private.supplier_balance(i2.id) b2 WHERE pr2.order_id=o.id) AS order_refund_due,
- (SELECT coalesce(jsonb_agg(jsonb_build_object('product_id',ri.product_id,'name',p.name,'quantity',ri.quantity,'unit_cost',(SELECT pi.unit_cost::text FROM public.purchase_order_items pi WHERE pi.order_id=o.id AND pi.product_id=ri.product_id),'returned',private.receipt_pre_return_quantity(pr.id,ri.product_id)+coalesce((SELECT sum(sri.quantity) FROM public.supplier_return_items sri JOIN public.supplier_returns sr ON sr.id=sri.return_id WHERE sr.invoice_id=i.id AND sri.product_id=ri.product_id),0))), '[]'::jsonb) FROM public.purchase_receipt_items ri JOIN public.products p ON p.id=ri.product_id WHERE ri.receipt_id=pr.id) AS items,
+ i.id AS invoice_id,i.invoice_ref,i.invoice_date,to_jsonb(b) AS balance,i.goods_amount,i.tax_amount,i.freight_amount,i.other_charges,
+ (SELECT count(*) FROM public.supplier_invoice_receipts ir WHERE ir.invoice_id=i.id) AS invoice_receipt_count,
+ (SELECT CASE WHEN bool_or(x.order_count>1) THEN NULL ELSE coalesce(sum(b2.outstanding),0)::text END FROM (SELECT ir.invoice_id,(SELECT count(DISTINCT r3.order_id) FROM public.supplier_invoice_receipts ir3 JOIN public.purchase_receipts r3 ON r3.id=ir3.receipt_id WHERE ir3.invoice_id=ir.invoice_id) order_count FROM public.supplier_invoice_receipts ir JOIN public.purchase_receipts r2 ON r2.id=ir.receipt_id WHERE r2.order_id=o.id GROUP BY ir.invoice_id) x CROSS JOIN LATERAL private.supplier_balance(x.invoice_id) b2) AS order_outstanding,
+ (SELECT CASE WHEN bool_or(x.order_count>1) THEN NULL ELSE coalesce(sum(b2.refund_due),0)::text END FROM (SELECT ir.invoice_id,(SELECT count(DISTINCT r3.order_id) FROM public.supplier_invoice_receipts ir3 JOIN public.purchase_receipts r3 ON r3.id=ir3.receipt_id WHERE ir3.invoice_id=ir.invoice_id) order_count FROM public.supplier_invoice_receipts ir JOIN public.purchase_receipts r2 ON r2.id=ir.receipt_id WHERE r2.order_id=o.id GROUP BY ir.invoice_id) x CROSS JOIN LATERAL private.supplier_balance(x.invoice_id) b2) AS order_refund_due,
+ (SELECT coalesce(jsonb_agg(jsonb_build_object('product_id',ri.product_id,'name',p.name,'quantity',ri.quantity,'unit_cost',(SELECT pi.unit_cost::text FROM public.purchase_order_items pi WHERE pi.order_id=o.id AND pi.product_id=ri.product_id),'returned',private.receipt_pre_return_quantity(pr.id,ri.product_id)+coalesce((SELECT sum(sri.quantity) FROM public.supplier_return_items sri JOIN public.supplier_returns sr ON sr.id=sri.return_id WHERE sr.invoice_id=i.id AND sr.receipt_id=pr.id AND sri.product_id=ri.product_id),0))), '[]'::jsonb) FROM public.purchase_receipt_items ri JOIN public.products p ON p.id=ri.product_id WHERE ri.receipt_id=pr.id) AS items,
  (SELECT coalesce(jsonb_agg(jsonb_build_object('id',sc.id,'number',sc.number,'kind',sc.kind,'original_id',sc.original_id,'amount',f.amount::text,'method',f.payment_method,'reference',f.reference,'date',f.entry_date,'created_by',f.created_by,'created_at',f.created_at,'voided_by',f.voided_by,'voided_at',f.voided_at,'void_reason',f.void_reason) ORDER BY f.created_at DESC),'[]'::jsonb) FROM public.supplier_cash sc JOIN public.finance_entries f ON f.id=sc.finance_entry_id WHERE sc.invoice_id=i.id) AS cash,
- (SELECT coalesce(jsonb_agg(to_jsonb(sr) || jsonb_build_object('items',(SELECT jsonb_agg(to_jsonb(sri)) FROM public.supplier_return_items sri WHERE sri.return_id=sr.id)) ORDER BY sr.created_at DESC),'[]'::jsonb) FROM public.supplier_returns sr WHERE sr.invoice_id=i.id) AS credits,
+ (SELECT coalesce(jsonb_agg(to_jsonb(sr) || jsonb_build_object('items',(SELECT jsonb_agg(to_jsonb(sri)) FROM public.supplier_return_items sri WHERE sri.return_id=sr.id)) ORDER BY sr.created_at DESC),'[]'::jsonb) FROM public.supplier_returns sr WHERE sr.invoice_id=i.id AND sr.receipt_id=pr.id) AS credits,
  (SELECT coalesce(jsonb_agg(to_jsonb(ur) || jsonb_build_object('items',(SELECT jsonb_agg(to_jsonb(ui)) FROM public.supplier_unbilled_return_items ui WHERE ui.return_id=ur.id)) ORDER BY ur.created_at DESC),'[]'::jsonb) FROM public.supplier_unbilled_returns ur WHERE ur.receipt_id=pr.id) AS unbilled_returns
  FROM public.purchase_receipts pr JOIN public.purchase_orders o ON o.id=pr.order_id JOIN public.suppliers s ON s.id=o.supplier_id
- LEFT JOIN public.supplier_invoices i ON i.receipt_id=pr.id LEFT JOIN LATERAL private.supplier_balance(i.id) b ON true
+ LEFT JOIN public.supplier_invoice_receipts ir ON ir.receipt_id=pr.id LEFT JOIN public.supplier_invoices i ON i.id=ir.invoice_id LEFT JOIN LATERAL private.supplier_balance(i.id) b ON true
  ORDER BY pr.created_at DESC,pr.id DESC LIMIT 50 OFFSET p_offset
  )q;
  RETURN result;
@@ -277,9 +330,9 @@ BEGIN
  IF NOT private.finance_allowed(p_actor,'finance.reconcile') THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='Reconciliation permission required'; END IF;
  IF p_start IS NULL OR p_end IS NULL OR p_start>p_end THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Invalid period'; END IF;
  SELECT jsonb_build_object(
- 'invoice_total',coalesce(sum(b.gross),0)::text,'credit_total',coalesce(sum(b.credit),0)::text,
+ 'invoice_total',coalesce(sum(b.gross),0)::text,'invoice_goods',coalesce(sum(i.goods_amount),0)::text,'invoice_tax',coalesce(sum(i.tax_amount),0)::text,'invoice_freight',coalesce(sum(i.freight_amount),0)::text,'invoice_other_charges',coalesce(sum(i.other_charges),0)::text,'credit_total',coalesce(sum(b.credit),0)::text,
  'net_paid',coalesce(sum(b.net_paid),0)::text,'outstanding',coalesce(sum(b.outstanding),0)::text,'refund_due',coalesce(sum(b.refund_due),0)::text,
- 'unbilled_receipt_value',(SELECT coalesce(sum(private.receipt_net_value(pr.id)),0)::text FROM public.purchase_receipts pr WHERE NOT EXISTS(SELECT 1 FROM public.supplier_invoices i WHERE i.receipt_id=pr.id)),
+ 'unbilled_receipt_value',(SELECT coalesce(sum(private.receipt_net_value(pr.id)),0)::text FROM public.purchase_receipts pr WHERE NOT EXISTS(SELECT 1 FROM public.supplier_invoice_receipts ir WHERE ir.receipt_id=pr.id)),
  'period_supplier_payments',(SELECT coalesce(sum(amount),0)::text FROM public.finance_entries WHERE source_type='supplier_payment' AND voided_at IS NULL AND entry_date BETWEEN p_start AND p_end),
  'period_supplier_refunds',(SELECT coalesce(sum(amount),0)::text FROM public.finance_entries WHERE source_type='supplier_refund' AND voided_at IS NULL AND entry_date BETWEEN p_start AND p_end),
  'estimated_inventory_known_value',(SELECT coalesce(sum(stock_quantity*cost_price),0)::text FROM public.products WHERE cost_price>0 AND cost_price<1000000000000),
@@ -289,6 +342,6 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION private.supplier_balance(uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION private.supplier_balance(uuid) TO service_role;
-REVOKE ALL ON FUNCTION public.record_supplier_invoice(uuid,uuid,uuid,text,date,numeric),public.record_supplier_return(uuid,uuid,uuid,text,text,numeric,jsonb),public.record_supplier_cash(uuid,uuid,uuid,text,numeric,text,text,date,uuid),public.void_supplier_cash(uuid,uuid,text),public.supplier_finance_workspace(uuid,integer),public.supplier_accounting_report(uuid,date,date) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.record_supplier_invoice(uuid,uuid,uuid,text,date,numeric),public.record_supplier_return(uuid,uuid,uuid,text,text,numeric,jsonb),public.record_supplier_cash(uuid,uuid,uuid,text,numeric,text,text,date,uuid),public.void_supplier_cash(uuid,uuid,text),public.supplier_finance_workspace(uuid,integer),public.supplier_accounting_report(uuid,date,date) TO service_role;
+REVOKE ALL ON FUNCTION public.record_supplier_invoice_group(uuid,uuid,jsonb,text,date,numeric,numeric,numeric,numeric),public.record_supplier_receipt_return(uuid,uuid,uuid,uuid,text,text,numeric,jsonb,numeric,numeric,numeric),public.record_supplier_invoice(uuid,uuid,uuid,text,date,numeric),public.record_supplier_return(uuid,uuid,uuid,text,text,numeric,jsonb),public.record_supplier_cash(uuid,uuid,uuid,text,numeric,text,text,date,uuid),public.void_supplier_cash(uuid,uuid,text),public.supplier_finance_workspace(uuid,integer),public.supplier_accounting_report(uuid,date,date) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.record_supplier_invoice_group(uuid,uuid,jsonb,text,date,numeric,numeric,numeric,numeric),public.record_supplier_receipt_return(uuid,uuid,uuid,uuid,text,text,numeric,jsonb,numeric,numeric,numeric),public.record_supplier_invoice(uuid,uuid,uuid,text,date,numeric),public.record_supplier_return(uuid,uuid,uuid,text,text,numeric,jsonb),public.record_supplier_cash(uuid,uuid,uuid,text,numeric,text,text,date,uuid),public.void_supplier_cash(uuid,uuid,text),public.supplier_finance_workspace(uuid,integer),public.supplier_accounting_report(uuid,date,date) TO service_role;
 COMMIT;

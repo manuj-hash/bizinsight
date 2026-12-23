@@ -27,8 +27,9 @@ function cashForm(parent,r,kind){const b=r.balance,limit=kind==="payment"?b.outs
  const original=kind==="refund"?select(f,"Original payment",originals.map(c=>[c.id,c.number+" · "+fmt(c.amount)])):null;
  action(f,kind==="payment"?"Record payment":"Record received refund",()=>({amount:amount.value,method:method.value,reference:ref.value.trim(),entry_date:date.value,original_id:original?.value||null}),"/invoices/"+r.invoice_id+"/"+(kind==="payment"?"payments":"refunds"));
 }
-function render(data){total=data.total;$("receipts").replaceChildren();for(const r of data.receipts){
- const card=el("article",null,$("receipts"));card.className="order";el("h3",r.supplier_name+" · "+r.order_number,card);el("p",r.number+" · "+r.order_status+" · Net received value "+fmt(r.expected_amount),card);el("p","Purchase order outstanding "+fmt(r.order_outstanding)+" · Order refunds due "+fmt(r.order_refund_due),card);
+function chargeFields(f,credit=false){const prefix=credit?"Credited ":"Invoice ";return ["tax","freight","other charges"].map(label=>{const n=field(f,prefix+label,"number","0");n.min=0;n.step=".01";return n;});}
+function render(data){total=data.total;const shownInvoices=new Set();$("receipts").replaceChildren();for(const r of data.receipts){
+ const card=el("article",null,$("receipts"));card.className="order";el("h3",r.supplier_name+" · "+r.order_number,card);el("p",r.number+" · "+r.order_status+" · Net received value "+fmt(r.expected_amount),card);el("p",r.order_outstanding===null?"This order shares a consolidated invoice. View the invoice-wide settlement below.":"Purchase order outstanding "+fmt(r.order_outstanding)+" · Order refunds due "+fmt(r.order_refund_due),card);
  for(const u of r.unbilled_returns||[]){el("p",u.number+" · Goods returned before invoicing · "+u.return_ref+" · Agreed value "+fmt(u.agreed_value)+" · "+u.reason,card);el("p",u.items.map(i=>(r.items.find(p=>p.product_id===i.product_id)?.name||i.product_id)+": "+i.quantity).join(", "),card);}
  if(!r.invoice_id&&can("return")&&r.items.some(i=>i.quantity>i.returned)){
   const f=form(card,"Return goods before invoicing");
@@ -36,13 +37,30 @@ function render(data){total=data.total;$("receipts").replaceChildren();for(const
   const ref=field(f,"Supplier return note reference","text","",120),reason=field(f,"Return reason","text","",250);
   action(f,"Return unbilled goods",()=>({reference:ref.value.trim(),reason:reason.value.trim(),items:fields.filter(([,n])=>Number(n.value)>0).map(([i,n])=>({product_id:i.product_id,quantity:Number(n.value)}))}),"/receipts/"+r.id+"/returns");
  }
- if(!r.invoice_id){el("p","Unbilled — no supplier payable recorded yet.",card);if(can("invoice")){const f=form(card,"Record supplier invoice");const ref=field(f,"Supplier invoice number","text","",120),date=field(f,"Invoice date","date",today()),amount=field(f,"Actual invoice total","number",r.expected_amount);amount.min=0;amount.step=".01";date.max=today();action(f,"Match invoice",()=>({receipt_id:r.id,reference:ref.value.trim(),invoice_date:date.value,amount:amount.value}),"/invoices");}continue;}
- const b=r.balance;el("p","Invoice "+r.invoice_ref+" · "+r.invoice_date+" · Gross "+fmt(b.gross)+" · Credit "+fmt(b.credit)+" · Net cash paid "+fmt(b.net_paid),card);el("h3","Outstanding "+fmt(b.outstanding)+" | Refund due "+fmt(b.refund_due),card);
- if(can("pay"))cashForm(card,r,"payment");if(can("refund"))cashForm(card,r,"refund");
- if(can("return")&&r.items.some(i=>i.quantity>i.returned)){const f=form(card,"Return goods with confirmed supplier credit");const fields=r.items.filter(i=>i.quantity>i.returned).map(i=>{const n=field(f,i.name+" (remaining "+(i.quantity-i.returned)+", "+fmt(i.unit_cost)+"/unit)","number",0);n.min=0;n.max=i.quantity-i.returned;n.step=1;return [i,n];});const ref=field(f,"Supplier credit note reference","text","",120),reason=field(f,"Return reason","text","",250),creditAmount=field(f,"Actual supplier credit amount","number");creditAmount.min=0;creditAmount.step=".01";
- action(f,"Record return and credit",()=>({reference:ref.value.trim(),reason:reason.value.trim(),amount:creditAmount.value,items:fields.filter(([,n])=>Number(n.value)>0).map(([i,n])=>({product_id:i.product_id,quantity:Number(n.value)}))}),"/invoices/"+r.invoice_id+"/returns");}
- for(const c of r.credits){el("p",c.number+" · Supplier credit "+c.credit_ref+" · "+fmt(c.amount)+" · "+c.reason+" · "+new Date(c.created_at).toLocaleString("en-IN"),card);el("p",c.items.map(i=>(r.items.find(p=>p.product_id===i.product_id)?.name||i.product_id)+": "+i.quantity).join(", "),card);}
- for(const c of r.cash){const d=el("div",null,card);el("p",c.number+" · "+c.kind+" · "+fmt(c.amount)+" · "+c.method+" · "+(c.reference||"Cash")+" · "+c.date+(c.voided_at?" · VOID: "+c.void_reason+" by "+c.voided_by:""),d);
+ if(!r.invoice_id){
+  el("p","Unbilled — no supplier payable recorded yet.",card);
+  if(can("invoice")){
+   const f=form(card,"Record supplier invoice"),ref=field(f,"Supplier invoice number","text","",120),date=field(f,"Invoice date","date",today());date.max=today();
+   const other=data.receipts.filter(x=>!x.invoice_id&&x.supplier_id===r.supplier_id&&x.id!==r.id).map(x=>{const n=el("input",null,el("label",x.number+" · "+x.order_number+" · "+fmt(x.expected_amount),f));n.type="checkbox";return [x,n];});
+   if(other.length)el("p","Optional: select additional unbilled receipts shown on this page from the same supplier.",f);
+   const [tax,freight,charges]=chargeFields(f),amount=field(f,"Actual invoice total","number",r.expected_amount);amount.min=0;amount.step=".01";
+   const expected=el("p","",f);
+   const receiptIds=()=>[r.id,...other.filter(([,n])=>n.checked).map(([x])=>x.id)].sort();
+   const refresh=()=>{const v=[r.expected_amount,...other.filter(([,n])=>n.checked).map(([x])=>x.expected_amount),tax.value,freight.value,charges.value].reduce((sum,k)=>sum+Math.round(Number(k)*100),0)/100;expected.textContent="Matched goods and declared charges: "+fmt(v);};
+   for(const n of [tax,freight,charges,...other.map(([,n])=>n)])n.addEventListener("input",refresh);refresh();
+   action(f,"Match invoice",()=>({receipt_ids:receiptIds(),reference:ref.value.trim(),invoice_date:date.value,amount:amount.value,tax_amount:tax.value,freight_amount:freight.value,other_charges:charges.value}),"/invoices");
+  }
+  continue;
+ }
+ const b=r.balance,first=!shownInvoices.has(r.invoice_id);shownInvoices.add(r.invoice_id);
+ el("p","Invoice "+r.invoice_ref+" · "+r.invoice_date+" · "+r.invoice_receipt_count+" receipt(s) · Gross "+fmt(b.gross)+" · Credit "+fmt(b.credit)+" · Net cash paid "+fmt(b.net_paid),card);
+ el("p","Goods "+fmt(r.goods_amount)+" · Tax "+fmt(r.tax_amount)+" · Freight "+fmt(r.freight_amount)+" · Other charges "+fmt(r.other_charges),card);
+ el("h3","Outstanding "+fmt(b.outstanding)+" | Refund due "+fmt(b.refund_due),card);
+ if(first){if(can("pay"))cashForm(card,r,"payment");if(can("refund"))cashForm(card,r,"refund");}else el("p","Invoice-wide cash settlement is displayed on another receipt above.",card);
+ if(can("return")&&r.items.some(i=>i.quantity>i.returned)){const f=form(card,"Return goods with confirmed supplier credit");const fields=r.items.filter(i=>i.quantity>i.returned).map(i=>{const n=field(f,i.name+" (remaining "+(i.quantity-i.returned)+", "+fmt(i.unit_cost)+"/unit)","number",0);n.min=0;n.max=i.quantity-i.returned;n.step=1;return [i,n];});const ref=field(f,"Supplier credit note reference","text","",120),reason=field(f,"Return reason","text","",250),creditAmount=field(f,"Actual supplier credit amount","number");creditAmount.min=0;creditAmount.step=".01";const [tax,freight,charges]=chargeFields(f,true);
+ action(f,"Record return and credit",()=>({receipt_id:r.id,reference:ref.value.trim(),reason:reason.value.trim(),amount:creditAmount.value,tax_amount:tax.value,freight_amount:freight.value,other_charges:charges.value,items:fields.filter(([,n])=>Number(n.value)>0).map(([i,n])=>({product_id:i.product_id,quantity:Number(n.value)}))}),"/invoices/"+r.invoice_id+"/returns");}
+ for(const c of r.credits){el("p",c.number+" · Supplier credit "+c.credit_ref+" · "+fmt(c.amount)+" · Goods "+fmt(c.goods_amount)+" · Tax "+fmt(c.tax_amount)+" · Freight "+fmt(c.freight_amount)+" · Other "+fmt(c.other_charges)+" · "+c.reason+" · "+new Date(c.created_at).toLocaleString("en-IN"),card);el("p",c.items.map(i=>(r.items.find(p=>p.product_id===i.product_id)?.name||i.product_id)+": "+i.quantity).join(", "),card);}
+ for(const c of first?r.cash:[]){const d=el("div",null,card);el("p",c.number+" · "+c.kind+" · "+fmt(c.amount)+" · "+c.method+" · "+(c.reference||"Cash")+" · "+c.date+(c.voided_at?" · VOID: "+c.void_reason+" by "+c.voided_by:""),d);
  const print=el("button","Print voucher",d);print.type="button";print.className="secondary";print.addEventListener("click",()=>{const w=window.open("","_blank");if(!w){msg("Allow popups to print voucher.",true);return;}const doc=w.document;const h=doc.createElement("h1");h.textContent="BizInsight supplier "+c.kind+" voucher";doc.body.append(h);for(const v of [c.number,r.supplier_name,r.order_number,"Invoice "+r.invoice_ref,fmt(c.amount),c.method,c.reference||"Cash",c.date,c.voided_at?"VOID — "+c.void_reason:"Recorded"]){const p=doc.createElement("p");p.textContent=v;doc.body.append(p);}w.print();});
  if(can("void")&&!c.voided_at){const f=form(d,"Void voucher");const reason=field(f,"Correction reason","text","",250);action(f,"Void (keep audit history)",()=>({reason:reason.value.trim()}),"/vouchers/"+c.id+"/void",false);}
  }

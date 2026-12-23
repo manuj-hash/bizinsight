@@ -73,6 +73,14 @@ test("native PostgreSQL independent sessions contend on payment request and orde
  assert.equal(returnCount+invoiceCount,1);
  assert.equal(Number(await service(`SELECT private.receipt_net_value('${receipt2}')`)),100-returnCount*20);
 
+ // Concurrent overlapping group invoices must never bill a receipt twice.
+ const newReceipt=async()=>{const orderId=await service(`SELECT public.create_purchase_order('${admin}','${randomUUID()}','${supplier}','[{"product_id":"${product}","quantity":2,"unit_cost":10}]',NULL);`);return service(`SELECT public.receive_purchase_order('${admin}','${randomUUID()}','${orderId}','[{"product_id":"${product}","quantity":2}]',NULL);`);};
+ const [r3,r4,r5]=await Promise.all([newReceipt(),newReceipt(),newReceipt()]);
+ const groupInvoice=(key,ref,receipts)=>`SELECT public.record_supplier_invoice_group('${admin}','${key}','${JSON.stringify(receipts)}','${ref}','2020-01-01',44,2,1,1);`;
+ const groupRace=await Promise.allSettled([service("BEGIN;"+groupInvoice(randomUUID(),"GROUP-A",[r3,r4])+"SELECT pg_sleep(1);COMMIT;"),service(groupInvoice(randomUUID(),"GROUP-B",[r4,r5]))]);
+ assert.equal(groupRace.filter(x=>x.status==="fulfilled").length,1);
+ assert.match(groupRace.find(x=>x.status==="rejected").reason.stderr,/already matched/);
+ assert.equal(Number(await service(`SELECT count(*) FROM supplier_invoice_receipts WHERE receipt_id IN ('${r3}','${r4}','${r5}')`)),2);
  // Verify the complete schema on the same native server in a separate empty database.
  // Roles are cluster-wide, so omit their three CREATE ROLE statements here.
  const full=require("../test-support/stagingFixture");

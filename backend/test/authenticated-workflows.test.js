@@ -41,7 +41,7 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
   const {rows}=await db.query("SELECT u.permission_code,jsonb_build_object('code',c.code) AS permission_catalog FROM user_permissions u JOIN permission_catalog c ON c.code=u.permission_code WHERE user_id=$1 AND u.is_active AND c.is_active",[id]);
   res.json(rows);
  });
- const allowed=new Set(["record_order_payment","list_order_payment_balances","get_order_payment_history","save_bizinsight_supplier","create_purchase_order","receive_purchase_order","get_purchasing_workspace","record_order_return","get_sales_returns","finance_reconciliation","supplier_finance_workspace","record_supplier_invoice","record_supplier_unbilled_return","record_supplier_cash","record_supplier_return","void_supplier_cash","supplier_accounting_report"]);
+ const allowed=new Set(["record_order_payment","list_order_payment_balances","get_order_payment_history","save_bizinsight_supplier","create_purchase_order","receive_purchase_order","get_purchasing_workspace","record_order_return","get_sales_returns","finance_reconciliation","supplier_finance_workspace","record_supplier_invoice","record_supplier_invoice_group","record_supplier_receipt_return","record_supplier_unbilled_return","record_supplier_cash","record_supplier_return","void_supplier_cash","supplier_accounting_report"]);
  stub.post("/rest/v1/rpc/:name",async(req,res)=>{
   if(req.get("apikey")!=="fixture-service-key"||!allowed.has(req.params.name)||!Object.keys(req.body).every(k=>/^p_[a-z_]+$/.test(k)))return res.status(403).json({});
   try{const keys=Object.keys(req.body);const args=keys.map((k,n)=>k+"=>$"+(n+1)).join(",");

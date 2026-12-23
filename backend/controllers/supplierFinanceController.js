@@ -13,12 +13,15 @@ async function rpc(req,res,name,args,status=200){
  }catch{return res.status(500).json({message:"Unable to complete supplier finance request."});}
 }
 const workspace=(req,res)=>{const offset=req.query.offset??"0";return typeof offset==="string"&&/^\d{1,9}$/.test(offset)?rpc(req,res,"supplier_finance_workspace",{p_offset:Number(offset)}):bad(res);};
-const invoice=(req,res)=>{const {receipt_id,reference,invoice_date,amount}=req.body||{},key=req.get("Idempotency-Key");
- if(!uuid(key)||!uuid(receipt_id)||!str(reference,120)||!date(invoice_date)||!money(amount))return bad(res);
- return rpc(req,res,"record_supplier_invoice",{p_key:key,p_receipt:receipt_id,p_ref:reference.trim(),p_date:invoice_date,p_amount:amount},201);};
-const credit=(req,res)=>{const {reference,reason,amount,items}=req.body||{},key=req.get("Idempotency-Key");
- if(!uuid(key)||!uuid(req.params.id)||!str(reference,120)||!str(reason,250)||!money(amount)||!Array.isArray(items)||!items.length||items.length>100||items.some(i=>!i||!uuid(i.product_id)||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>2147483647)||new Set(items.map(i=>i.product_id.toLowerCase())).size!==items.length)return bad(res);
- return rpc(req,res,"record_supplier_return",{p_key:key,p_invoice:req.params.id,p_ref:reference.trim(),p_reason:reason.trim(),p_amount:amount,p_items:items.map(({product_id,quantity})=>({product_id,quantity}))},201);};
+const invoice=(req,res)=>{const {receipt_id,receipt_ids,reference,invoice_date,amount,tax_amount="0",freight_amount="0",other_charges="0"}=req.body||{},key=req.get("Idempotency-Key"),receipts=receipt_ids??[receipt_id];
+ if(!uuid(key)||!Array.isArray(receipts)||receipts.length<1||receipts.length>50||receipts.some(id=>!uuid(id))||new Set(receipts.map(id=>id.toLowerCase())).size!==receipts.length||(receipt_id!==undefined&&receipt_ids!==undefined)||!str(reference,120)||!date(invoice_date)||![amount,tax_amount,freight_amount,other_charges].every(money))return bad(res);
+ return rpc(req,res,"record_supplier_invoice_group",{p_key:key,p_receipts:receipts.map(id=>id.toLowerCase()),p_ref:reference.trim(),p_date:invoice_date,p_amount:amount,p_tax:tax_amount,p_freight:freight_amount,p_charges:other_charges},201);};
+const credit=(req,res)=>{const {receipt_id,reference,reason,amount,items,tax_amount="0",freight_amount="0",other_charges="0"}=req.body||{},key=req.get("Idempotency-Key");
+ if(!uuid(key)||!uuid(req.params.id)||!str(reference,120)||!str(reason,250)||![amount,tax_amount,freight_amount,other_charges].every(money)||!Array.isArray(items)||!items.length||items.length>100||items.some(i=>!i||!uuid(i.product_id)||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>2147483647)||new Set(items.map(i=>i.product_id.toLowerCase())).size!==items.length||(receipt_id!==undefined&&!uuid(receipt_id)))return bad(res);
+ const params={p_key:key,p_invoice:req.params.id,p_ref:reference.trim(),p_reason:reason.trim(),p_amount:amount,p_items:items.map(({product_id,quantity})=>({product_id,quantity}))};
+ if(receipt_id)return rpc(req,res,"record_supplier_receipt_return",{...params,p_receipt:receipt_id,p_tax:tax_amount,p_freight:freight_amount,p_charges:other_charges},201);
+ if([tax_amount,freight_amount,other_charges].some(v=>Number(v)!==0))return bad(res);
+ return rpc(req,res,"record_supplier_return",params,201);};
 const unbilledReturn=(req,res)=>{const {reference,reason,items}=req.body||{},key=req.get("Idempotency-Key");
  if(!uuid(key)||!uuid(req.params.id)||!str(reference,120)||!str(reason,250)||!Array.isArray(items)||!items.length||items.length>100||items.some(i=>!i||!uuid(i.product_id)||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>2147483647)||new Set(items.map(i=>i.product_id.toLowerCase())).size!==items.length)return bad(res);
  return rpc(req,res,"record_supplier_unbilled_return",{p_key:key,p_receipt:req.params.id,p_ref:reference.trim(),p_reason:reason.trim(),p_items:items.map(({product_id,quantity})=>({product_id,quantity}))},201);};
