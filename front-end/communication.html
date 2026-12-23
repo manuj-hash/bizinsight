@@ -14,11 +14,11 @@
 <section id="general" class="panel"><h2>General operational announcements</h2><p class="muted">Use this for cross-department notices such as inventory delays affecting Sales.</p><div id="generalList"></div><form id="generalForm"><div class="form-grid"><label>Subject<input name="title" required maxlength="160"></label><label>Priority<select name="priority"><option>normal</option><option>high</option><option>urgent</option></select></label><label>Publishing department<select name="publisher_department_id" id="publisherDepartment"></select></label><label class="wide">Receiving departments<select name="target_department_ids" id="targetDepartments" multiple size="4"></select></label><label class="wide">Announcement<textarea name="body" required maxlength="5000"></textarea></label></div><button class="primary">Publish announcement</button></form></section>
 <section id="issues" class="panel"><h2>Operational work issues</h2><div id="issueList"></div><h3>Report an issue</h3><form id="issueForm"><div class="form-grid"><label>Title<input name="title" required maxlength="160"></label><label>Department<select name="department_id" id="issueDepartment"></select></label><label>Priority<select name="priority"><option>normal</option><option>high</option><option>urgent</option></select></label><label class="wide">What happened?<textarea name="description" required maxlength="5000"></textarea></label></div><button class="primary">Report work issue</button></form></section>
 <section id="complaints" class="panel"><h2>Confidential complaints</h2><p class="muted">Formal complaints are private. Three submissions per calendar month. Serious safety/security concerns should be escalated to Admin outside this limit.</p><div id="complaintList"></div><form id="complaintForm"><div class="form-grid"><label>Person concerned<select name="target_user_id" id="complaintTarget" required></select></label><label>Category<input name="category" required maxlength="80" placeholder="Work conduct, harassment, etc."></label><label class="wide">Subject<input name="subject" required maxlength="160"></label><label class="wide">Description<textarea name="description" required maxlength="5000"></textarea></label></div><button class="primary">Submit confidential complaint</button></form></section>
-<section id="responsibility" class="panel"><h2>General announcement responsibility</h2><p class="muted">Attendance is not being implemented now. A Manager/Admin can manually switch the active publisher to the backup. Automatic absence-based activation can be added later.</p><div id="responsibilityInfo"></div><form id="responsibilityForm"><div class="form-grid"><label>Department<select name="department_id" id="responsibilityDepartment" required></select></label><label>Primary communicator<select name="primary_user_id" id="primaryCommunicator" required></select></label><label>Backup communicator<select name="backup_user_id" id="backupCommunicator" required></select></label><label class="wide"><input type="checkbox" name="activate_backup" style="width:auto"> Activate backup publisher now</label></div><button class="primary">Save responsibility</button></form></section>
+<section id="responsibility" class="panel"><h2>General announcement responsibility</h2><p class="muted">Attendance is not being implemented now. A Manager/Admin can manually switch the active publisher to the backup. Automatic absence-based activation can be added later.</p><div id="responsibilityInfo"></div><form id="responsibilityForm"><div class="form-grid"><label>Department<select name="department_id" id="responsibilityDepartment" required></select></label><label>Primary communicator<select name="primary_user_id" id="primaryCommunicator" required></select></label><label>Backup communicator<select name="backup_user_id" id="backupCommunicator" required></select></label><label class="wide"><input type="checkbox" name="activate_backup" style="width:auto"> Activate backup publisher now</label></div><button class="primary" disabled>Save responsibility</button></form></section>
 </main></div>
 <script>
 const API="/api",token=()=>sessionStorage.getItem("bizinsight_token"),$=id=>document.getElementById(id);
-let access=null,departments=[];
+let access=null,departments=[],responsibilityRequest=0;
 function status(m,e=false){$("status").textContent=m;$("status").style.color=e?"#b42318":"#16794b";}
 async function api(path,options={}){const r=await fetch(API+path,{...options,headers:{Authorization:"Bearer "+token(),"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"Request failed");return d;}
 function formData(form){return Object.fromEntries(new FormData(form).entries());}
@@ -78,7 +78,21 @@ async function loadComplaints(){
 async function loadResponsibility(){const items=await api("/communication/responsibilities");$("responsibilityInfo").replaceChildren();items.forEach(x=>{const d=document.createElement("div");d.className="item";d.textContent="Department "+x.department_id+" · Primary "+x.primary_user_id+" · Backup "+x.backup_user_id+" · Active publisher "+x.active_publisher_user_id;$("responsibilityInfo").appendChild(d);});}
 function hideTab(name){const b=document.querySelector('[data-tab="'+name+'"]');if(b)b.hidden=true;const panel=$(name);if(panel)panel.hidden=true;}
 async function loadDepartmentMembers(){
- try{const id=$("responsibilityDepartment").value;if(!id)return;const people=await api("/communication/department-members?department_id="+encodeURIComponent(id));["primaryCommunicator","backupCommunicator"].forEach(key=>{$(key).replaceChildren();people.forEach(person=>{const o=document.createElement("option");o.value=person.id;o.textContent=person.full_name+" ("+person.role+")";$(key).appendChild(o);});});}catch(e){status(e.message,true);}
+ const request=++responsibilityRequest,id=$("responsibilityDepartment").value;
+ const selects=[$("primaryCommunicator"),$("backupCommunicator")],save=$("responsibilityForm").querySelector("button");
+ save.disabled=true;
+ selects.forEach(select=>{select.disabled=true;select.replaceChildren();});
+ if(!id)return;
+ try{
+  const people=await api("/communication/department-members?department_id="+encodeURIComponent(id));
+  if(request!==responsibilityRequest)return;
+  selects.forEach(select=>{
+   const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choose employee";select.appendChild(placeholder);
+   people.forEach(person=>{const o=document.createElement("option");o.value=person.id;o.textContent=person.full_name+" ("+person.role+")";select.appendChild(o);});
+   select.disabled=false;
+  });
+  save.disabled=people.length<2;
+ }catch(e){if(request===responsibilityRequest)status(e.message,true);}
 }
 async function init(){
  if(!token()){location.href="index.html";return;}
@@ -109,7 +123,7 @@ $("teamForm").addEventListener("submit",async e=>{e.preventDefault();try{await a
 $("generalForm").addEventListener("submit",async e=>{e.preventDefault();try{const v=formData(e.target);v.message_type="general";v.publisher_department_id=$("publisherDepartment").value;v.target_department_ids=[...$("targetDepartments").selectedOptions].map(o=>o.value);await api("/communication/messages",{method:"POST",body:JSON.stringify(v)});e.target.reset();await loadMessages();status("General announcement published.");}catch(x){status(x.message,true);}});
 $("issueForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/communication/issues",{method:"POST",body:JSON.stringify(formData(e.target))});e.target.reset();await loadIssues();status("Work issue reported.");}catch(x){status(x.message,true);}});
 $("complaintForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/communication/complaints",{method:"POST",body:JSON.stringify(formData(e.target))});e.target.reset();await loadComplaints();status("Confidential complaint submitted.");}catch(x){status(x.message,true);}});
-$("responsibilityForm").addEventListener("submit",async e=>{e.preventDefault();try{const v=formData(e.target);v.activate_backup=e.target.elements.activate_backup.checked;v.department_id=$("responsibilityDepartment").value;await api("/communication/responsibilities",{method:"PUT",body:JSON.stringify(v)});await loadResponsibility();status("Responsibility updated.");}catch(x){status(x.message,true);}});
+$("responsibilityForm").addEventListener("submit",async e=>{e.preventDefault();try{const v=formData(e.target);v.activate_backup=e.target.elements.activate_backup.checked;v.department_id=$("responsibilityDepartment").value;if(!v.primary_user_id||!v.backup_user_id||v.primary_user_id===v.backup_user_id)throw new Error("Choose two different employees.");await api("/communication/responsibilities",{method:"PUT",body:JSON.stringify(v)});await loadResponsibility();status("Responsibility updated.");}catch(x){status(x.message,true);}});
 
 document.addEventListener("DOMContentLoaded",init);
 </script><script src="permissions.js" defer></script></body></html>

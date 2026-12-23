@@ -171,8 +171,9 @@ async function signin(page,email){
   async function browserWrite(route,method,trigger,expected=201){
    const pending=page.waitForResponse(r=>new URL(r.url()).pathname==="/api"+route&&r.request().method()===method);
    await trigger();const response=await pending;
-   assert.equal(response.status(),expected,method+" "+route+" through browser");
-   return response.json();
+   const result=await response.json();
+   assert.equal(response.status(),expected,method+" "+route+" through browser: "+(response.status()===expected?"":result.message||"Request failed"));
+   return result;
   }
   async function open(module){await page.goto(base+"/"+module+".html");await page.waitForFunction(()=>window.bizInsightAccess?.role==="admin");await page.waitForLoadState("networkidle");}
   await open("inventory");
