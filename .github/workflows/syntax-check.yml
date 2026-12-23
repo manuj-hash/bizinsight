@@ -45,3 +45,27 @@ jobs:
         run: |
           npm audit --prefix backend --json > /tmp/bizinsight-audit.json || true
           node -e "const a=require('/tmp/bizinsight-audit.json'); console.log('Dependency audit summary:', JSON.stringify(a.metadata?.vulnerabilities || {})); for (const [name, v] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + v.severity + ', direct=' + v.isDirect + ', fix=' + JSON.stringify(v.fixAvailable));"
+      - name: Install Supabase CLI for disposable staging
+        if: github.ref == 'refs/heads/hardening/release-candidate'
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.108.0
+      - name: Start a fresh local Supabase staging stack
+        if: github.ref == 'refs/heads/hardening/release-candidate'
+        run: |
+          STAGE="$(mktemp -d "$RUNNER_TEMP/bizinsight-stage.XXXXXX")"
+          echo "BIZINSIGHT_STAGE_DIR=$STAGE" >> "$GITHUB_ENV"
+          cd "$STAGE"
+          supabase init
+          node "$GITHUB_WORKSPACE/scripts/prepare-local-staging.js" "$STAGE"
+          supabase start > "$STAGE/start.log" 2>&1 || { grep -iE 'error|failed' "$STAGE/start.log" | tail -20; exit 1; }
+      - name: Verify real local Supabase Auth, business APIs and all module pages
+        if: github.ref == 'refs/heads/hardening/release-candidate'
+        env:
+          BIZINSIGHT_LOCAL_STAGE: "1"
+        run: node backend/test-support/realSupabaseStage.js
+      - name: Stop disposable local staging stack
+        if: always() && env.BIZINSIGHT_STAGE_DIR != ''
+        run: |
+          cd "$BIZINSIGHT_STAGE_DIR"
+          supabase stop --no-backup
