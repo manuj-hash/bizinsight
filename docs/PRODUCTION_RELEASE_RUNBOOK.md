@@ -33,7 +33,7 @@ Start: `npm start --prefix backend`. Keep `front-end/` alongside `backend/`; Exp
 serves both API and frontend. Use a long-running Node host and HTTPS on the approved
 public hostname. The production host is an owner decision, not selected by this runbook.
 
-Set `NODE_ENV=production` (startup validates required values without logging them). Set host-managed secrets/configuration using `backend/.env.example` as a template:
+Set `NODE_ENV=production` (startup validates required values without logging them, including publishable versus secret key formats and India business dates). Set host-managed secrets/configuration using `backend/.env.example` as a template:
 
 - `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for the explicitly approved production project.
 - `SUPABASE_SECRET_KEY`: server-only; never include in frontend, repository or logs.
@@ -49,6 +49,20 @@ Set `NODE_ENV=production` (startup validates required values without logging the
 
 Do not expose a database URL, SMTP credential, Auth token or secret in CI artifacts,
 chat, frontend code, or deployment logs.
+
+On the approved host, after installing the locked dependencies and injecting the
+host-managed environment, run the offline preflight:
+
+```sh
+node scripts/check-production-config.js https://APPROVED_PROJECT_REF.supabase.co
+```
+
+Use the actual approved project origin, not the placeholder. The preflight
+validates the environment and project origin without sending any request or
+printing values. It does not authenticate the keys or verify email delivery;
+complete those checks through the approved host and Supabase dashboard. A
+missing production host/secret configuration is a release gate, not a reason
+to copy secrets into CI or regenerate the customer identity key.
 
 ## Backup and recovery preparation (requires authorization)
 
@@ -120,3 +134,93 @@ Locally run `npm ci --prefix backend`, `npm test --prefix backend`,
 Set `BIZINSIGHT_REQUIRE_NATIVE_PG=1` and
 `BIZINSIGHT_REQUIRE_BROWSER=1` with the tool paths configured as in CI when
 running release tests locally. Missing tools must not be counted as passes.
+
+## Final release validation — 24 December 2026 (IST)
+
+- GitHub Actions run [51405740444](https://github.com/manuj-hash/bizinsight/actions/runs/51405740444)
+  for `fc849be0417a3086c6ccb01de4aed77999a67deb` completed successfully:
+  52 passed, 0 failed, 0 skipped; zero production dependency vulnerabilities;
+  23 isolated migrations; real Auth invitation/activation/login/logout;
+  all 15 module pages; actual sales/payment/return/refund forms, employee
+  permission grants, departmental messaging, work issues, private complaint
+  responses, notifications and publisher responsibility switching. The two tests
+  previously skipped on a workstation are mandatory and ran here.
+- Read-only cloud metadata: BizInsight's project is healthy (PostgreSQL 17).
+  The 14 historical migration versions are still the only recorded migrations.
+  The permission-aware product SELECT policy exists; the broad legacy SELECT
+  policy does not. Every public application table has RLS and no public
+  SECURITY DEFINER function is executable by anon/authenticated. The new payment,
+  purchasing, supplier and finance tables do not yet exist in production.
+  Thus 001–009 have historical equivalents and 010's intended removal is already
+  present. Never blindly replay the historical baseline or mark migration history
+  without reviewing the exact applied SQL. The following 12 forward migration
+  files are the candidate upgrade, in order (recheck the ledger before approval):
+  - `20261223061117_atomic_opening_stock_and_order_idempotency.sql`
+  - `20261223064315_customer_privacy_and_archive.sql`
+  - `20261223064554_finance_cash_ledger.sql`
+  - `20261223064937_restrict_product_cost_access.sql`
+  - `20261223065328_order_payment_lifecycle.sql`
+  - `20261223065956_supplier_purchasing_receipts.sql`
+  - `20261223070452_order_returns_credit_notes.sql`
+  - `20261223070940_finance_reconciliation_cost_snapshots.sql`
+  - `20261223072000_supplier_payables_returns.sql`
+  - `20261223072900_explicit_legacy_service_grants.sql`
+  - `20261223073000_inventory_lot_costing.sql`
+  - `20261223073100_period_accounting.sql`
+- Cloud security advisor: eleven informational alerts for intentionally
+  server-only tables with RLS/no client policy; one warning for leaked-password
+  protection disabled. The latter is a [Pro-and-above provider feature](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
+  No paid upgrade is authorized; obtain explicit acceptance of the residual
+  risk, enforce strong unique employee passwords and verify available Auth
+  password, session and rate-limit settings before public launch.
+- No deployment target or production host environment was supplied in this
+  repository. The checked-in config/guard are testable offline, but actual
+  production key validity, stable HMAC identity key, HTTPS origin, Auth redirects,
+  email provider and environment settings are unverified. Do not substitute
+  staging values or generate a replacement identity secret.
+
+### Isolated logical restore rehearsal
+
+The mandatory native PostgreSQL test reuses the populated `full_staging`
+synthetic database. The dedicated socket is created by the test and has no
+TCP listening address. It uses `pg_dump --format=custom` and
+`pg_restore --clean --if-exists --exit-on-error --single-transaction` into
+a distinct, newly created `full_restored` database within this disposable
+cluster. The tests compare table contents, constraints, RLS/policies, triggers,
+function/table grants, sequence state, Auth-fixture/profile linkage, stock
+ledger balances, supplier payable and period report; they attempt restricted
+staff operations against the restored database. The temporary archive and
+cluster are removed after the test; no production connection string is accepted.
+The recovery check is a mandatory native CI subtest, so read the final run result
+before relying on it.
+
+Scope: this is an application logical restore rehearsal using cluster roles and
+the minimal synthetic Auth fixture, **not** a production backup, full managed
+Supabase Auth restoration, cluster-global roles export, Storage object recovery,
+or a measured production RPO/RTO. Do not use raw whole-database pg_dump from
+hosted Supabase as a substitute for the provider-supported procedure. Follow the
+current [Supabase platform recovery guide](https://supabase.com/docs/guides/self-hosting/restore-from-platform)
+and [backup guide](https://supabase.com/docs/guides/platform/backups) for roles,
+schema, data, Auth secrets, Storage objects, appropriate extension versions
+and grants. Store backups encrypted with restricted access. A verified restore
+of the actual approved backup to a separate safe recovery target remains a
+pre-migration gate; do not use the existing unrelated project as a target.
+
+### Accounting evidence required
+
+| Unverified figure | Required business evidence |
+| --- | --- |
+| Historical opening stock and historical sale cost | Dated opening quantity/value by SKU, original purchase invoices, goods receipt dates, quantities, unit prices, prior stock movements and any verified lot allocations. A current product cost is not proof of past cost. |
+| Historical revenue recognition | Original order/invoice ID, actual completion or delivery date, items, quantities, tax and discount amounts, cancellation and return-credit records. Do not infer completion from order creation. |
+| Supplier invoice and landed cost | Supplier invoice number/date, matching purchase and receipt identifiers, net accepted quantities, currency and net unit prices; supplier tax invoice, recoverable versus nonrecoverable tax determination, freight and other purchase charge invoices; authorized allocation/classification documented by evidence reference. |
+| Supplier credits and refund reconciliation | Original invoice and receipt, returned quantity/reason, credit note number/date and goods/tax/freight/other breakdown, capitalized-cost recovery classification, actual settlement/refund reference, bank/cash proof. |
+| Expenses, other income, taxes and net profit | Complete period-dated operating expense documents (rent, wages, utilities etc.), other income/expense and tax evidence, payables/accruals, opening/closing records and bank/cash statements. Existing postings require a document reference; exact manual cash link is optional and does not represent arbitrary split expense settlement. |
+| Cash and accounting agreement | Receipts/vouchers and bank statement transaction references, voids/reversals and outstanding balances, supplier and customer statement reconciliation. Distinguish cash date from financial recognition date. |
+
+The present application preserves unknown history and displays the coverage
+limitations rather than manufacturing historic costs or dates. There is no
+self-service historical cost backfill or landed-classification correction
+workflow; any correction requires a reviewed evidence-based design and audit
+history, not editing immutable entries by hand. Recorded profit is not a
+certified full set of financial statements or a tax return. Have an authorized
+accounting owner review completeness, recognition and tax treatment.

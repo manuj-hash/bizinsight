@@ -13,7 +13,7 @@ const {setup,admin,order,order2,product}=require("../test-support/paymentFixture
 const run=promisify(execFile);
 const pgConfig=spawnSync("pg_config",["--bindir"],{encoding:"utf8"});
 const bin=process.env.BIZINSIGHT_PG_BIN||(pgConfig.status===0?pgConfig.stdout.trim():"");
-const native=bin&&["initdb","pg_ctl","psql"].every(x=>fs.existsSync(path.join(bin,x)))&&process.getuid?.()!==0;
+const native=bin&&["initdb","pg_ctl","psql","pg_dump","pg_restore"].every(x=>fs.existsSync(path.join(bin,x)))&&process.getuid?.()!==0;
 const required=process.env.BIZINSIGHT_REQUIRE_NATIVE_PG==="1";
 test("native PostgreSQL independent sessions contend on payment request and order locks",{skip:!native&&!required?"Native PostgreSQL binaries or non-root execution unavailable":false},async t=>{
  assert.ok(native,"Native PostgreSQL binaries and non-root execution are required for release checks");
@@ -112,6 +112,55 @@ test("native PostgreSQL independent sessions contend on payment request and orde
  assert.equal(cc.filter(x=>x.status==="fulfilled").length,1);
  assert.match(cc.find(x=>x.status==="rejected").reason.stderr,/already recorded/);
  assert.equal(Number(await fullService(`SELECT variance FROM private.supplier_credit_costing WHERE return_id='${fcredit}'`)),-2);
+ // Rehearse a full logical backup and restore against the already-populated
+ // native staging database. The only destination is a fresh DB on this test's
+ // private Unix socket; no Supabase project, remote URL or production data.
+ await t.test("native PostgreSQL logical backup restores data, constraints, role grants and financial balances",async()=>{
+  const date=(await fullSql("SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date")).stdout.trim();
+  const sale=await fullService(`SELECT public.create_bizinsight_order('RESTORE-SALE',NULL,'[{"product_id":"${full.product}","quantity":1}]'::jsonb,0,0,'completed','${full.admin}');`);
+  const pay=await fullService(`SELECT public.record_order_payment('${full.admin}','${sale}','${randomUUID()}',50,'cash','${date}',NULL,NULL,NULL)->>'id';`);
+  await fullService(`SELECT public.record_order_return('${full.admin}','${sale}','${randomUUID()}','[{"product_id":"${full.product}","quantity":1,"restock":true}]','Restore fixture');`);
+  await fullService(`SELECT public.record_order_payment('${full.admin}','${sale}','${randomUUID()}',50,'cash','${date}',NULL,'${pay}','Restore refund');`);
+  await fullService(`SELECT public.record_supplier_cash('${full.admin}','${randomUUID()}','${fi}','payment',14,'cash',NULL,'${date}',NULL);`);
+  await fullService(`SELECT public.record_accounting_posting('${full.admin}','${randomUUID()}','${date}','operating_expense','Restore rent',5,'RESTORE-RENT',NULL,NULL);`);
+  await fullSql(`INSERT INTO user_permissions(user_id,permission_code,granted_by) VALUES ('${full.staff}','inventory.view','${full.admin}');`);
+  const archive=path.join(root,"restore.dump");
+  const connection=["-h",socket,"-p","5432","-U","fixture_admin"];
+  await pg("pg_dump",[...connection,"--format=custom","--file",archive,"full_staging"]);
+  assert.ok(fs.statSync(archive).size>0,"empty logical backup");
+  await sql("CREATE DATABASE full_restored TEMPLATE template0");
+  await pg("pg_restore",[...connection,"--dbname=full_restored","--clean","--if-exists","--exit-on-error","--single-transaction",archive]);
+  const restoredSql=statement=>pg("psql",["-X","-qAt","-v","ON_ERROR_STOP=1",...connection,"-d","full_restored","-c",statement]);
+  const result=async(query,reader=fullSql)=>(await reader(query)).stdout.trim();
+  const tables=await result("SELECT format('%I.%I',n.nspname,c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('auth','public','private') AND c.relkind='r' ORDER BY 1");
+  assert.ok(tables.split("\n").length>25,"missing restore coverage");
+  assert.equal(await result("SELECT format('%I.%I',n.nspname,c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('auth','public','private') AND c.relkind='r' ORDER BY 1",restoredSql),tables);
+  for(const table of tables.split("\n")){
+   const digest=`SELECT count(*)::text||':'||md5(coalesce(string_agg(to_jsonb(t)::text,E'\\n' ORDER BY to_jsonb(t)::text),'')) FROM ${table} t`;
+   assert.equal(await result(digest,restoredSql),await result(digest),table+" data mismatch");
+  }
+  for(const metadata of [
+   "SELECT n.nspname,c.relname,c.relrowsecurity,c.relforcerowsecurity,r.rolname,has_table_privilege(r.rolname,c.oid,'SELECT'),has_table_privilege(r.rolname,c.oid,'INSERT'),has_table_privilege(r.rolname,c.oid,'UPDATE'),has_table_privilege(r.rolname,c.oid,'DELETE') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN pg_roles r WHERE n.nspname IN ('public','private','auth') AND c.relkind='r' AND r.rolname IN ('anon','authenticated','service_role') ORDER BY 1,2,5",
+   "SELECT schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check FROM pg_policies WHERE schemaname IN ('public','private','auth') ORDER BY 1,2,3",
+   "SELECT n.nspname,c.relname,k.conname,k.convalidated,pg_get_constraintdef(k.oid) FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','private','auth') ORDER BY 1,2,3",
+   "SELECT n.nspname,p.proname,pg_get_function_identity_arguments(p.oid),p.prosecdef,r.rolname,has_function_privilege(r.rolname,p.oid,'EXECUTE') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN pg_roles r WHERE n.nspname IN ('public','private','auth') AND r.rolname IN ('anon','authenticated','service_role') ORDER BY 1,2,3,5",
+   "SELECT schemaname,sequencename,last_value FROM pg_sequences WHERE schemaname IN ('public','private','auth') ORDER BY 1,2",
+   "SELECT n.nspname,c.relname,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','private','auth') AND NOT t.tgisinternal ORDER BY 1,2,3"
+  ])assert.equal(await result(metadata,restoredSql),await result(metadata),"restored schema/permissions mismatch");
+  // Behavioral checks, not just the presence of restored tables.
+  const stock=`SELECT stock_quantity=(SELECT sum(quantity_delta) FROM inventory_movements WHERE product_id='${full.product}') FROM products WHERE id='${full.product}'`;
+  assert.equal(await result(stock,restoredSql),"t");
+  assert.equal(await result(`SET ROLE service_role;SELECT outstanding FROM private.supplier_balance('${fi}')`,restoredSql),"0.00");
+  const profit=`SET ROLE service_role; SELECT public.period_accounting_report('${full.admin}','${date}','${date}',0)`;
+  assert.equal(await result(profit,restoredSql),await result(profit));
+  const staffRole=`SET ROLE authenticated;SELECT set_config('request.jwt.claim.sub','${full.staff}',false);`;
+  assert.match(await result(staffRole+"SELECT count(id) FROM products",restoredSql),/\n1$/);
+  await assert.rejects(restoredSql(staffRole+"SELECT cost_price FROM products"),/permission denied/);
+  await assert.rejects(restoredSql(staffRole+"SELECT * FROM supplier_cash"),/permission denied/);
+  await assert.rejects(restoredSql(staffRole+"UPDATE profiles SET role='admin'"),/permission denied/);
+  assert.equal(await result("SELECT count(*) FROM auth.users u JOIN public.profiles p ON p.id=u.id",restoredSql),"2");
+ });
+
 
 
 });
