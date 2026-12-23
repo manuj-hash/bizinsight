@@ -38,6 +38,11 @@ console.log("Frontend folder:", frontendPath);
 console.log("Login page exists:", fs.existsSync(loginPage));
 
 // Serve CSS, JS and other frontend files
+app.use("/signup.html", (req, res, next) => {
+    res.set("Referrer-Policy", "no-referrer");
+    res.set("Cache-Control", "no-store");
+    next();
+});
 app.use(express.static(frontendPath));
 
 // Homepage

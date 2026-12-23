@@ -1,4 +1,4 @@
-const crypto = require("crypto");
+const { invitationRedirect } = require("../utils/invitation");
 const { validateCompensationInput } = require("../utils/compensationValidation");
 const { getAdminClient } = require("../config/supabase");
 
@@ -109,7 +109,12 @@ const inviteEmployee = async (req, res) => {
         }
 
         const db = adminClient();
+        let redirectTo;
+        try { redirectTo = invitationRedirect(); } catch {
+            return res.status(503).json({ message: "Employee invitation URL is not configured. Contact Admin." });
+        }
         const { data, error } = await db.auth.admin.inviteUserByEmail(email, {
+            redirectTo,
             data: { full_name, phone }
         });
         if (error) throw error;

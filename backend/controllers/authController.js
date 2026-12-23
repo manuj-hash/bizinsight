@@ -72,4 +72,6 @@ const getMe = async (req, res) => {
     }
 };
 
-module.exports = { register, login, getMe };
+const acceptInvitation = require("../utils/invitation").createInvitationHandler({ createAnonClient, createUserClient });
+
+module.exports = { register, login, getMe, acceptInvitation };

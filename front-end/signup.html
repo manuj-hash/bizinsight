@@ -3,20 +3,31 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BizInsight | Staff invitation required</title>
+    <meta name="referrer" content="no-referrer">
+    <title>BizInsight | Employee activation</title>
     <link rel="stylesheet" href="style.css">
     <style>
-        .notice{max-width:460px;background:#fff;padding:36px;border-radius:18px;text-align:center;margin:auto;box-shadow:0 10px 25px rgba(0,0,0,.15)}
-        .notice p{line-height:1.6}
-        .notice a{display:inline-block;margin-top:18px;color:#6a11cb;font-weight:700}
+        .login-card{width:min(92vw,460px);padding:32px}.login-card h1{margin-bottom:12px;font-size:32px}
+        .login-card h2{font-size:20px;margin-bottom:14px}.login-card p{line-height:1.5}
+        .login-card [role=status]{margin:16px 0 0;color:#334155;overflow-wrap:anywhere}
+        .login-btn:disabled{opacity:.6;cursor:wait;transform:none}
     </style>
 </head>
 <body>
-    <main class="notice">
+    <main class="login-card">
         <h1>BizInsight</h1>
-        <h2>Staff access is invitation-only</h2>
-        <p>Public account registration is disabled. Ask your BizInsight administrator to send you a staff invitation. Use the invitation email to activate your account.</p>
-        <a href="index.html">Return to sign in</a>
+        <h2 id="heading">Employee activation</h2>
+        <p id="intro">Public registration is disabled. Ask your administrator for a staff invitation.</p>
+        <form id="activation" hidden>
+            <label for="password">New password</label>
+            <input id="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+            <label for="confirm">Confirm password</label>
+            <input id="confirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+            <button class="login-btn" id="submit" type="submit">Activate account</button>
+        </form>
+        <p id="status" role="status" aria-live="polite"></p>
+        <div class="links"><a href="index.html">Return to sign in</a></div>
     </main>
+    <script src="activate.js"></script>
 </body>
 </html>
