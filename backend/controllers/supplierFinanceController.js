@@ -30,4 +30,11 @@ function cash(kind){return (req,res)=>{const {amount,method,reference="",entry_d
  return rpc(req,res,"record_supplier_cash",{p_key:key,p_invoice:req.params.id,p_kind:kind,p_amount:amount,p_method:method,p_ref:reference.trim()||null,p_date:entry_date,p_original:original_id},201);};}
 const voidCash=(req,res)=>uuid(req.params.id)&&str(req.body?.reason,250)?rpc(req,res,"void_supplier_cash",{p_id:req.params.id,p_reason:req.body.reason.trim()}):bad(res);
 const report=(req,res)=>{const {start,end}=req.query;return date(start)&&date(end)&&start<=end&&Date.parse(end)-Date.parse(start)<=366*86400000?rpc(req,res,"supplier_accounting_report",{p_start:start,p_end:end}):bad(res);};
-module.exports={workspace,invoice,credit,unbilledReturn,payment:cash("payment"),refund:cash("refund"),voidCash,report};
+const costingStatus=(req,res)=>uuid(req.params.id)?rpc(req,res,"supplier_invoice_costing_status",{p_invoice:req.params.id}):bad(res);
+const costing=(req,res)=>{const {capitalized_tax,capitalized_freight,capitalized_other,evidence_ref}=req.body||{},key=req.get("Idempotency-Key");
+ if(!uuid(key)||!uuid(req.params.id)||!str(evidence_ref,120)||![capitalized_tax,capitalized_freight,capitalized_other].every(money))return bad(res);
+ return rpc(req,res,"record_supplier_landed_cost",{p_key:key,p_invoice:req.params.id,p_tax:capitalized_tax,p_freight:capitalized_freight,p_other:capitalized_other,p_ref:evidence_ref.trim()},201);};
+const creditCosting=(req,res)=>{const {capitalized_tax,capitalized_freight,capitalized_other,evidence_ref}=req.body||{},key=req.get("Idempotency-Key");
+ if(!uuid(key)||!uuid(req.params.id)||!str(evidence_ref,120)||![capitalized_tax,capitalized_freight,capitalized_other].every(money))return bad(res);
+ return rpc(req,res,"record_supplier_credit_costing",{p_key:key,p_return:req.params.id,p_tax:capitalized_tax,p_freight:capitalized_freight,p_other:capitalized_other,p_ref:evidence_ref.trim()},201);};
+module.exports={workspace,invoice,credit,unbilledReturn,payment:cash("payment"),refund:cash("refund"),voidCash,report,costingStatus,costing,creditCosting};

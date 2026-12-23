@@ -19,8 +19,12 @@ or any paid infrastructure. Do not reuse another Supabase project or its data fo
   by restoring to an isolated target. If a safe recovery target is unavailable,
   postpone the production migration.
 - Confirm business accounting limitations: historical costs without evidence,
-  supplier charge allocation and expense recognition must not be presented as
-  verified accounting profit.
+  unclassified supplier charges, charge-credit variance and unrecorded expenses must
+  not be presented as verified accounting profit. Explicit landed cost classification
+  allocates attributable invoice charges by net goods value; supplier credits on
+  a charged invoice invalidate verified valuation until documented credit-cost
+  classification, which separately recognizes the difference between recovered
+  capitalized cost and removed inventory value.
 
 ## Configuration
 

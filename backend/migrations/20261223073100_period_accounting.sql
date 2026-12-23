@@ -109,12 +109,11 @@ BEGIN
  ), priced AS(
   SELECT e.kind,e.ref,e.product_id,e.quantity,
    coalesce(sum(abs(a.quantity_delta)),0) allocated,
-   coalesce(sum(abs(a.quantity_delta)) FILTER(WHERE inv.id IS NOT NULL AND inv.tax_amount=0 AND inv.freight_amount=0 AND inv.other_charges=0),0) verified,
-   coalesce(sum(abs(a.quantity_delta)*l.unit_goods_cost) FILTER(WHERE inv.id IS NOT NULL AND inv.tax_amount=0 AND inv.freight_amount=0 AND inv.other_charges=0),0) cost
+   coalesce(sum(abs(a.quantity_delta)) FILTER(WHERE l.landed_confirmed),0) verified,
+   coalesce(sum(abs(a.quantity_delta)*l.landed_unit_cost) FILTER(WHERE l.landed_confirmed),0) cost
   FROM line_events e
   LEFT JOIN public.inventory_movements m ON m.product_id=e.product_id AND m.reference_id=e.ref AND ((e.kind='sale' AND m.reference_type='order' AND m.movement_type='sale') OR (e.kind='return' AND m.reference_type='order_return' AND m.movement_type='sale_reversal'))
-  LEFT JOIN private.inventory_lot_movements a ON a.movement_id=m.id LEFT JOIN private.inventory_lots l ON l.id=a.lot_id
-  LEFT JOIN public.supplier_invoice_receipts ir ON ir.receipt_id=l.receipt_id LEFT JOIN public.supplier_invoices inv ON inv.id=ir.invoice_id
+  LEFT JOIN private.inventory_lot_movements a ON a.movement_id=m.id LEFT JOIN private.inventory_lot_cost_basis l ON l.id=a.lot_id
   GROUP BY e.kind,e.ref,e.product_id,e.quantity
  ), costing AS(
   SELECT count(*) FILTER(WHERE quantity<>allocated OR quantity<>verified) unverified_lines,
@@ -130,6 +129,11 @@ BEGIN
    coalesce(sum(amount) FILTER(WHERE kind='other_expense'),0) other_expense,
    coalesce(sum(amount) FILTER(WHERE kind='income_tax'),0) income_tax
   FROM public.accounting_postings WHERE recognized_on BETWEEN p_start AND p_end AND voided_at IS NULL
+ ), purchase_variances AS(
+  SELECT count(*) FILTER(WHERE (i.tax_amount+i.freight_amount+i.other_charges)>0 AND cc.return_id IS NULL) missing_credit_costs,
+   coalesce(sum(cc.variance),0) variance
+  FROM public.supplier_returns r JOIN public.supplier_invoices i ON i.id=r.invoice_id LEFT JOIN private.supplier_credit_costing cc ON cc.return_id=r.id,period p
+  WHERE r.created_at>=p.starts AND r.created_at<p.ends
  ), history AS(
   SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) items FROM (
    SELECT a.*,CASE WHEN a.cash_entry_id IS NULL THEN 'unlinked' WHEN f.voided_at IS NULL THEN 'linked' ELSE 'cash_voided' END cash_status
@@ -139,13 +143,14 @@ BEGIN
  )
  SELECT jsonb_build_object('sales_ex_tax',sales::text,'return_credits_ex_tax',returns::text,
  'net_recognized_sales',(sales-returns)::text,'unverified_cost_lines',unverified_lines,'historical_orders_without_recognition_date',historical_orders,
+ 'unreconciled_supplier_credits',missing_credit_costs,'supplier_return_cost_variance',variance::text,
  'recorded_operating_expenses',operating_expense::text,'recorded_other_income',other_income::text,'recorded_other_expenses',other_expense::text,'recorded_income_tax',income_tax::text,
  'verified_period_cogs',CASE WHEN unverified_lines=0 AND missing_orders=0 THEN round(cogs,2)::text ELSE NULL END,
- 'recorded_gross_profit',CASE WHEN unverified_lines=0 AND missing_orders=0 THEN round(sales-returns-cogs,2)::text ELSE NULL END,
- 'recorded_operating_profit',CASE WHEN unverified_lines=0 AND missing_orders=0 THEN round(sales-returns-cogs-operating_expense,2)::text ELSE NULL END,
- 'recorded_net_profit',CASE WHEN unverified_lines=0 AND missing_orders=0 THEN round(sales-returns-cogs-operating_expense+other_income-other_expense-income_tax,2)::text ELSE NULL END,
+ 'recorded_gross_profit',CASE WHEN unverified_lines=0 AND missing_orders=0 THEN round(sales-returns-round(cogs,2),2)::text ELSE NULL END,
+ 'recorded_operating_profit',CASE WHEN unverified_lines=0 AND missing_orders=0 AND missing_credit_costs=0 THEN round(sales-returns-round(cogs,2)-operating_expense+variance,2)::text ELSE NULL END,
+ 'recorded_net_profit',CASE WHEN unverified_lines=0 AND missing_orders=0 AND missing_credit_costs=0 THEN round(sales-returns-round(cogs,2)-operating_expense+variance+other_income-other_expense-income_tax,2)::text ELSE NULL END,
  'total',(SELECT count(*) FROM public.accounting_postings WHERE recognized_on BETWEEN p_start AND p_end),'postings',items)
- INTO result FROM income,costing,postings,history;
+ INTO result FROM income,costing,postings,purchase_variances,history;
  RETURN result;
 END $$;
 REVOKE ALL ON FUNCTION public.record_accounting_posting(uuid,uuid,date,text,text,numeric,text,text,uuid),public.void_accounting_posting(uuid,uuid,text),public.period_accounting_report(uuid,date,date,integer) FROM PUBLIC,anon,authenticated;

@@ -96,5 +96,22 @@ test("native PostgreSQL independent sessions contend on payment request and orde
  assert.equal((await fullSql("SELECT count(*) FROM orders")).stdout.trim(),"1");
  assert.equal((await fullSql("SELECT sum(quantity_delta) FROM inventory_movements")).stdout.trim(),"5");
  assert.equal((await fullSql("SELECT count(*) FROM private.order_line_costs")).stdout.trim(),"0");
+ // In the full schema, independent sessions race on evidence-backed cost
+ // classification, including identical retries and a conflicting credit.
+ const fullService=async statement=>(await fullSql("SET ROLE service_role;"+statement)).stdout.trim();
+ const fsup=await fullService(`SELECT (public.save_bizinsight_supplier('${full.admin}',NULL,'COST-NATIVE','Cost supplier',NULL,NULL,NULL,true)).id;`);
+ const fpo=await fullService(`SELECT public.create_purchase_order('${full.admin}','${randomUUID()}','${fsup}','[{"product_id":"${full.product}","quantity":2,"unit_cost":10}]',NULL);`);
+ const freceipt=await fullService(`SELECT public.receive_purchase_order('${full.admin}','${randomUUID()}','${fpo}','[{"product_id":"${full.product}","quantity":2}]',NULL);`);
+ const fi=await fullService(`SELECT public.record_supplier_invoice_group('${full.admin}','${randomUUID()}','${JSON.stringify([freceipt])}','COST-INV','2020-01-01',24,0,4,0);`);
+ const fk=randomUUID(),classify=`SELECT public.record_supplier_landed_cost('${full.admin}','${fk}','${fi}',0,4,0,'Native evidence');`;
+ const costs=await Promise.all([fullService("BEGIN;"+classify+"SELECT pg_sleep(1);COMMIT;"),fullService(classify)]);
+ assert.equal(costs[0],costs[1]);assert.equal(Number(await fullService(`SELECT sum(allocated_freight) FROM private.inventory_landed_allocations WHERE invoice_id='${fi}'`)),4);
+ const fcredit=await fullService(`SELECT public.record_supplier_receipt_return('${full.admin}','${randomUUID()}','${fi}','${freceipt}','COST-CREDIT','Damaged',10,'[{"product_id":"${full.product}","quantity":1}]',0,0,0);`);
+ const creditClass=()=>`SELECT public.record_supplier_credit_costing('${full.admin}','${randomUUID()}','${fcredit}',0,0,0,'Native credit evidence');`;
+ const cc=await Promise.allSettled([fullService("BEGIN;"+creditClass()+"SELECT pg_sleep(1);COMMIT;"),fullService(creditClass())]);
+ assert.equal(cc.filter(x=>x.status==="fulfilled").length,1);
+ assert.match(cc.find(x=>x.status==="rejected").reason.stderr,/already recorded/);
+ assert.equal(Number(await fullService(`SELECT variance FROM private.supplier_credit_costing WHERE return_id='${fcredit}'`)),-2);
+
 
 });

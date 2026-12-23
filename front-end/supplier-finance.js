@@ -28,6 +28,37 @@ function cashForm(parent,r,kind){const b=r.balance,limit=kind==="payment"?b.outs
  action(f,kind==="payment"?"Record payment":"Record received refund",()=>({amount:amount.value,method:method.value,reference:ref.value.trim(),entry_date:date.value,original_id:original?.value||null}),"/invoices/"+r.invoice_id+"/"+(kind==="payment"?"payments":"refunds"));
 }
 function chargeFields(f,credit=false){const prefix=credit?"Credited ":"Invoice ";return ["tax","freight","other charges"].map(label=>{const n=field(f,prefix+label,"number","0");n.min=0;n.step=".01";return n;});}
+function costingForm(card,r){
+ const d=el("details",null,card);el("summary","Invoice landed cost classification",d);
+ const description=el("p","Expand to view the classification status.",d);
+ let loaded=false;
+ d.addEventListener("toggle",async()=>{
+  if(!d.open||loaded)return;loaded=true;
+  try{
+   const state=await api("/invoices/"+r.invoice_id+"/costing");
+   if(state.classification){
+    const c=state.classification;description.textContent="Confirmed inventory-attributable charges: tax "+fmt(c.capitalized_tax)+", freight "+fmt(c.capitalized_freight)+", other "+fmt(c.capitalized_other)+". Evidence: "+c.evidence_ref;
+    for(const credit of state.credits||[]){
+     const title="Credit "+credit.credit_ref;
+     if(credit.classification){el("p",title+" · Removed inventory value "+fmt(credit.classification.removed_landed_value)+" · Cost variance "+fmt(credit.classification.variance)+" · Evidence "+credit.classification.evidence_ref,d);continue;}
+     el("p",title+" · Cost classification pending.",d);
+     if(can("cost")){
+      const f=form(d,"Classify "+title),fields=[["Capitalized tax credit",credit.tax_amount],["Capitalized freight credit",credit.freight_amount],["Capitalized other credit",credit.other_charges]].map(([label,max])=>{const n=field(f,label,"number","0");n.min=0;n.max=max;n.step=".01";return n;});
+      const ref=field(f,"Credit classification evidence reference","text","",120);
+      action(f,"Confirm credit cost variance",()=>({capitalized_tax:fields[0].value,capitalized_freight:fields[1].value,capitalized_other:fields[2].value,evidence_ref:ref.value.trim()}),"/credits/"+credit.id+"/costing");
+     }
+    }
+    return;
+   }
+   if(!can("cost")){description.textContent="No classification recorded.";return;}
+   description.textContent="Enter only charges attributable to inventory. Unallocated charges are not automatically recognized as expenses or recoverable tax. Confirm using a supporting document.";
+   const f=el("form",null,d);f.className="fields";
+   const fields=[["Capitalized tax",r.tax_amount],["Capitalized freight",r.freight_amount],["Capitalized other charges",r.other_charges]].map(([label,max])=>{const n=field(f,label,"number","0");n.min="0";n.max=max;n.step=".01";return n;});
+   const ref=field(f,"Cost classification evidence reference","text","",120);
+   action(f,"Confirm landed cost",()=>({capitalized_tax:fields[0].value,capitalized_freight:fields[1].value,capitalized_other:fields[2].value,evidence_ref:ref.value.trim()}),"/invoices/"+r.invoice_id+"/costing");
+  }catch(e){description.textContent=e.message;loaded=false;}
+ });
+}
 function render(data){total=data.total;const shownInvoices=new Set();$("receipts").replaceChildren();for(const r of data.receipts){
  const card=el("article",null,$("receipts"));card.className="order";el("h3",r.supplier_name+" · "+r.order_number,card);el("p",r.number+" · "+r.order_status+" · Net received value "+fmt(r.expected_amount),card);el("p",r.order_outstanding===null?"This order shares a consolidated invoice. View the invoice-wide settlement below.":"Purchase order outstanding "+fmt(r.order_outstanding)+" · Order refunds due "+fmt(r.order_refund_due),card);
  for(const u of r.unbilled_returns||[]){el("p",u.number+" · Goods returned before invoicing · "+u.return_ref+" · Agreed value "+fmt(u.agreed_value)+" · "+u.reason,card);el("p",u.items.map(i=>(r.items.find(p=>p.product_id===i.product_id)?.name||i.product_id)+": "+i.quantity).join(", "),card);}
@@ -56,7 +87,7 @@ function render(data){total=data.total;const shownInvoices=new Set();$("receipts
  el("p","Invoice "+r.invoice_ref+" · "+r.invoice_date+" · "+r.invoice_receipt_count+" receipt(s) · Gross "+fmt(b.gross)+" · Credit "+fmt(b.credit)+" · Net cash paid "+fmt(b.net_paid),card);
  el("p","Goods "+fmt(r.goods_amount)+" · Tax "+fmt(r.tax_amount)+" · Freight "+fmt(r.freight_amount)+" · Other charges "+fmt(r.other_charges),card);
  el("h3","Outstanding "+fmt(b.outstanding)+" | Refund due "+fmt(b.refund_due),card);
- if(first){if(can("pay"))cashForm(card,r,"payment");if(can("refund"))cashForm(card,r,"refund");}else el("p","Invoice-wide cash settlement is displayed on another receipt above.",card);
+ if(first){if(can("pay"))cashForm(card,r,"payment");if(can("refund"))cashForm(card,r,"refund");if(Number(r.tax_amount)+Number(r.freight_amount)+Number(r.other_charges)>0)costingForm(card,r);}else el("p","Invoice-wide cash settlement is displayed on another receipt above.",card);
  if(can("return")&&r.items.some(i=>i.quantity>i.returned)){const f=form(card,"Return goods with confirmed supplier credit");const fields=r.items.filter(i=>i.quantity>i.returned).map(i=>{const n=field(f,i.name+" (remaining "+(i.quantity-i.returned)+", "+fmt(i.unit_cost)+"/unit)","number",0);n.min=0;n.max=i.quantity-i.returned;n.step=1;return [i,n];});const ref=field(f,"Supplier credit note reference","text","",120),reason=field(f,"Return reason","text","",250),creditAmount=field(f,"Actual supplier credit amount","number");creditAmount.min=0;creditAmount.step=".01";const [tax,freight,charges]=chargeFields(f,true);
  action(f,"Record return and credit",()=>({receipt_id:r.id,reference:ref.value.trim(),reason:reason.value.trim(),amount:creditAmount.value,tax_amount:tax.value,freight_amount:freight.value,other_charges:charges.value,items:fields.filter(([,n])=>Number(n.value)>0).map(([i,n])=>({product_id:i.product_id,quantity:Number(n.value)}))}),"/invoices/"+r.invoice_id+"/returns");}
  for(const c of r.credits){el("p",c.number+" · Supplier credit "+c.credit_ref+" · "+fmt(c.amount)+" · Goods "+fmt(c.goods_amount)+" · Tax "+fmt(c.tax_amount)+" · Freight "+fmt(c.freight_amount)+" · Other "+fmt(c.other_charges)+" · "+c.reason+" · "+new Date(c.created_at).toLocaleString("en-IN"),card);el("p",c.items.map(i=>(r.items.find(p=>p.product_id===i.product_id)?.name||i.product_id)+": "+i.quantity).join(", "),card);}

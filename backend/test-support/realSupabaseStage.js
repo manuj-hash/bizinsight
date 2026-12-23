@@ -116,15 +116,26 @@ async function signin(page,email){
   const pre=await api(preRoute,{method:"POST",body:preBody,key:preKey,expect:201});
   assert.equal(await api(preRoute,{method:"POST",body:preBody,key:preKey,expect:201}),pre);
   const invoice=await api("/supplier-finance/invoices",{method:"POST",body:{receipt_ids:[receipt,receipt2],reference:"STAGE-INV",invoice_date:today,amount:"70",tax_amount:"6",freight_amount:"2",other_charges:"2"},expect:201});
+  const costPath="/supplier-finance/invoices/"+invoice+"/costing",costKey=randomUUID(),costBody={capitalized_tax:"0",capitalized_freight:"2",capitalized_other:"2",evidence_ref:"STAGE-LANDED"};
+  await api(costPath,{method:"POST",body:costBody,token:staffApiToken,expect:403});
+  assert.equal(await api(costPath,{method:"POST",body:costBody,key:costKey,expect:201}),invoice);
+  assert.equal(await api(costPath,{method:"POST",body:costBody,key:costKey,expect:201}),invoice);
+  assert.equal(Number((await api(costPath)).classification.capitalized_freight),2);
+  const classifiedLots=await api("/finance/lots?start="+today+"&end="+today);
+  assert.equal(classifiedLots.unverified_landed_units,9);
   const supplierPayment=await api("/supplier-finance/invoices/"+invoice+"/payments",{method:"POST",body:{amount:"70",method:"cash",entry_date:today},expect:201});
-  await api("/supplier-finance/invoices/"+invoice+"/returns",{method:"POST",body:{receipt_id:receipt2,reference:"STAGE-CN",reason:"Staging supplier return",amount:"30",tax_amount:"6",freight_amount:"2",other_charges:"2",items:[{product_id:product.id,quantity:1}]},expect:201});
+  const supplierCredit=await api("/supplier-finance/invoices/"+invoice+"/returns",{method:"POST",body:{receipt_id:receipt2,reference:"STAGE-CN",reason:"Staging supplier return",amount:"30",tax_amount:"6",freight_amount:"2",other_charges:"2",items:[{product_id:product.id,quantity:1}]},expect:201});
   await api("/supplier-finance/invoices/"+invoice+"/refunds",{method:"POST",body:{amount:"30",method:"cash",entry_date:today,original_id:supplierPayment},expect:201});
+  const creditCostPath="/supplier-finance/credits/"+supplierCredit+"/costing",creditCostKey=randomUUID(),creditCostBody={capitalized_tax:"0",capitalized_freight:"2",capitalized_other:"2",evidence_ref:"STAGE-CREDIT-COST"};
+  await api(creditCostPath,{method:"POST",body:creditCostBody,token:staffApiToken,expect:403});
+  assert.equal(await api(creditCostPath,{method:"POST",body:creditCostBody,key:creditCostKey,expect:201}),supplierCredit);
+  assert.equal(await api(creditCostPath,{method:"POST",body:creditCostBody,key:creditCostKey,expect:201}),supplierCredit);
   const report=await api("/finance/reconciliation?start="+today+"&end="+today);
   assert.equal(Number(report.net_cash),10);
   const products=await api("/products");assert.equal(products.find(p=>p.id===product.id).stock_quantity,11);
   await api("/finance/lots?start="+today+"&end="+today,{token:staffApiToken,expect:403});
   const lots=await api("/finance/lots?start="+today+"&end="+today);
-  assert.equal(lots.inventory_units,11);assert.equal(lots.unverified_goods_units,9);
+  assert.equal(lots.inventory_units,11);assert.equal(lots.unverified_goods_units,9);assert.equal(lots.unverified_landed_units,9);
   assert.equal(Number(lots.invoice_confirmed_inventory_goods_value),40);
   assert.equal(lots.verified_cogs,null);
   const posting={recognized_on:today,kind:"operating_expense",category:"Staging rent",amount:"10",document_ref:"STAGE-EXPENSE",notes:"Synthetic accounting fixture"};
@@ -132,7 +143,7 @@ async function signin(page,email){
   const expenseKey=randomUUID(),expense=await api("/finance/accounting",{method:"POST",body:posting,key:expenseKey,expect:201});
   assert.equal((await api("/finance/accounting",{method:"POST",body:posting,key:expenseKey,expect:201})).id,expense.id);
   const pl=await api("/finance/accounting?start="+today+"&end="+today);
-  assert.equal(Number(pl.net_recognized_sales),50);assert.equal(Number(pl.recorded_operating_expenses),10);assert.equal(pl.recorded_net_profit,null);
+  assert.equal(Number(pl.net_recognized_sales),50);assert.equal(Number(pl.recorded_operating_expenses),10);assert.equal(pl.unreconciled_supplier_credits,0);assert.equal(Number(pl.supplier_return_cost_variance),2.67);assert.equal(pl.recorded_net_profit,null);
   await api("/auth/logout",{method:"POST",token:staffApiToken,expect:204});
   console.log("PASS real Supabase sale, customer refund, purchase receipt, supplier credit, FIFO lots and cash/period accounting reconciliation");
   // Browser visits every existing business page against the real services.
@@ -146,6 +157,11 @@ async function signin(page,email){
    await page.goto(base+"/"+module+".html");
    await page.waitForFunction(()=>window.bizInsightAccess?.role==="admin");
    await page.waitForLoadState("networkidle");
+   if(module==="supplier-finance"){
+    await page.getByText("Invoice landed cost classification",{exact:true}).first().click();
+    await page.getByText("STAGE-CREDIT-COST",{exact:false}).first().waitFor({state:"visible"});
+   }
+   if(module==="finance")await page.getByText("Supplier return cost variance",{exact:true}).waitFor({state:"visible"});
    page.off("response",onResponse);page.off("pageerror",onError);
    assert.equal(new URL(page.url()).pathname,"/"+module+".html");
    assert.deepEqual(errors,[],"Browser module "+module);

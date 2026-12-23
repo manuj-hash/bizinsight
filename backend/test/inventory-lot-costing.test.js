@@ -58,3 +58,45 @@ test("forward FIFO layers reconcile purchase receipts, sale, cancellation, retur
  await assert.rejects(q("UPDATE private.inventory_lots SET remaining_quantity=999 WHERE product_id=$1",[product]),/permission denied/);
  assert.equal(await q("SELECT unit_goods_cost v FROM private.inventory_lots WHERE product_id=$1",[legacy]),null);
 });
+
+test("explicit landed charges allocate exact cents across invoice lots and never hide credit uncertainty",async t=>{
+ const db=new PGlite();t.after(()=>db.close());await install(db);
+ const q=async(s,p=[])=> (await db.query(s,p)).rows[0]?.v;
+ const today=await q("SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date::text v");
+ await db.exec("UPDATE orders SET ordered_at='2020-01-01T00:00:00Z';SET ROLE service_role");
+ const product=await q("SELECT (public.create_bizinsight_product_atomic($1,'LANDED','Landed item',NULL,NULL,50,NULL,0,0)).id v",[admin]);
+ const sup=await q("SELECT (public.save_bizinsight_supplier($1,NULL,'LC','Landed supplier',NULL,NULL,NULL,true)).id v",[admin]);
+ const receipt=async(cost)=>{
+  const po=await q("SELECT public.create_purchase_order($1,$2,$3,$4::jsonb,NULL) v",[admin,randomUUID(),sup,JSON.stringify([{product_id:product,quantity:2,unit_cost:cost}])]);
+  return q("SELECT public.receive_purchase_order($1,$2,$3,$4::jsonb,NULL) v",[admin,randomUUID(),po,JSON.stringify([{product_id:product,quantity:2}])]);
+ };
+ const r1=await receipt(10),r2=await receipt(20);
+ const id=await q("SELECT public.record_supplier_invoice_group($1,$2,$3::jsonb,'LANDED-INV',$4,70,6,3,1) v",[admin,randomUUID(),JSON.stringify([r1,r2]),today]);
+ const classify=(key,tax=0,actor=admin)=>q("SELECT public.record_supplier_landed_cost($1,$2,$3,$4,3,1,'Evidence-1') v",[actor,key,id,tax]);
+ const key=randomUUID();
+ await assert.rejects(classify(key,0,staff),/permission required/);
+ await assert.rejects(classify(key,7),/exceed actual/);
+ assert.equal(await classify(key),id);assert.equal(await classify(key),id);await assert.rejects(classify(key,1),/key conflict/);
+ await assert.rejects(classify(randomUUID()),/already recorded/);
+ const alloc=await q("SELECT to_jsonb(x) v FROM (SELECT sum(allocated_tax) tax,sum(allocated_freight) freight,sum(allocated_other) other FROM private.inventory_landed_allocations WHERE invoice_id=$1)x",[id]);
+ assert.deepEqual(alloc,{tax:0,freight:3,other:1});
+ const sale=await q("SELECT public.create_bizinsight_order('LANDED-SALE',NULL,$1::jsonb,0,0,'completed',$2) v",[JSON.stringify([{product_id:product,quantity:3}]),admin]);
+ assert.ok(sale);
+ const report=await q("SELECT public.period_accounting_report($1,$2,$2,0) v",[admin,today]);
+ assert.equal(Number(report.verified_period_cogs),42.67);assert.equal(Number(report.recorded_gross_profit),107.33);
+ const creditId=await q("SELECT public.record_supplier_receipt_return($1,$2,$3,$4,'LC-CREDIT','Damaged',20,$5::jsonb,0,0,0) v",[admin,randomUUID(),id,r2,JSON.stringify([{product_id:product,quantity:1}])]);
+ const status=await q("SELECT public.supplier_invoice_costing_status($1,$2) v",[admin,id]);assert.equal(status.has_credits,true);
+ assert.equal((await q("SELECT public.period_accounting_report($1,$2,$2,0) v",[admin,today])).verified_period_cogs,null);
+ const classifyCredit=(key,creditTax=0,actor=admin)=>q("SELECT public.record_supplier_credit_costing($1,$2,$3,$4,0,0,'Credit evidence') v",[actor,key,creditId,creditTax]);
+ const ck=randomUUID();
+ await assert.rejects(classifyCredit(ck,0,staff),/permission required/);
+ await assert.rejects(classifyCredit(ck,1),/exceeds actual/);
+ assert.equal(await classifyCredit(ck),creditId);assert.equal(await classifyCredit(ck),creditId);
+ await assert.rejects(classifyCredit(randomUUID()),/already recorded/);
+ const reconciled=await q("SELECT public.period_accounting_report($1,$2,$2,0) v",[admin,today]);
+ assert.equal(reconciled.unreconciled_supplier_credits,0);assert.equal(Number(reconciled.verified_period_cogs),42.67);
+ assert.equal(Number(reconciled.recorded_gross_profit),107.33);
+ assert.equal(Number(reconciled.supplier_return_cost_variance),-1.34);
+ assert.equal(Number(reconciled.recorded_net_profit),105.99);
+
+});
