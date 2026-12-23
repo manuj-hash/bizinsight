@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BizInsight | Order Payments</title><link rel="stylesheet" href="inventory.css">
+<style>
+.payments{max-width:1260px;margin:auto;color:#17243b}.payments h1{font-size:30px;margin-bottom:8px}.payments p{color:#53657a;line-height:1.5;margin:0 0 14px}
+.payments .panel{background:white;border:1px solid #e1e8f3;padding:20px;border-radius:14px;margin:18px 0}.payments h2{font-size:20px;margin-bottom:12px}
+.payments .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:18px}.summary div{background:#f4f7fc;border-radius:9px;padding:14px}.summary span{display:block;color:#52647e;font-size:13px}.summary strong{display:block;margin-top:8px;font-size:20px;overflow-wrap:anywhere}
+.payments .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin:14px 0}.payments label{display:grid;gap:6px;font-size:14px;font-weight:bold}
+.payments input,.payments select{width:100%;min-width:0;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:white;font:inherit}
+.payments button{border:0;border-radius:8px;background:#155bc2;color:white;font-weight:600;padding:9px 13px;cursor:pointer}.payments button:disabled{opacity:.5;cursor:not-allowed}.payments .secondary{background:#edf2fa;color:#234c7a}
+.payments .scroll{overflow-x:auto}.payments table{width:100%;min-width:740px;border-collapse:collapse}.payments th,.payments td{padding:10px 8px;text-align:left;border-bottom:1px solid #e2e8f0;font-size:13px;overflow-wrap:anywhere;max-width:220px}.payments th{background:#f7f9fc}.payments td button{margin:3px}
+.payments .paging{display:flex;justify-content:space-between;align-items:center;margin-top:14px}.payments [hidden]{display:none!important}.payments .status{min-height:24px}.payments .warning{background:#fff7e7;padding:12px;border-radius:8px;color:#76510c}
+#receiptPrint{display:none}
+@media print{body{background:white;padding:0}.sidebar,.main-content{display:none!important}#receiptPrint{display:block!important;padding:30px;color:#111}#receiptPrint dl{display:grid;grid-template-columns:140px 1fr;gap:12px}#receiptPrint dd{overflow-wrap:anywhere}#receiptPrint h1{margin-bottom:22px}}
+@media(max-width:800px){body{padding:0}.sidebar{position:static;width:100%;height:auto;flex-direction:row;overflow-x:auto;align-items:center;padding:8px}.sidebar h2{font-size:20px;margin:0 12px}.sidebar a{white-space:nowrap;padding:8px;margin:0;font-size:13px}.main-content{margin:0;width:100%;padding:14px}.payments .panel{padding:14px}}
+</style></head>
+<body><nav class="sidebar" aria-label="Main navigation"><h2>BizInsight</h2><a href="dashboard.html">Dashboard</a><a href="orders.html">Sales & Orders</a><a href="payments.html" class="active">Order Payments</a><a href="finance.html">Finance</a><a href="profile.html">Profile</a><a class="lout" href="index.html" id="logout">Logout</a></nav>
+<main class="main-content"><div class="payments">
+<h1>Order payments</h1><p>Record settled transfers, monitor balances and print receipts. Order fulfillment does not establish payment.</p>
+<div class="status" id="paymentStatus" role="status" aria-live="polite"></div>
+<section id="paymentDetail" class="panel" hidden>
+<h2 id="orderTitle">Order</h2><div class="summary" id="summary"></div>
+<p class="warning" id="refundNote" hidden>Refunds return funds and reopen the unpaid balance until cancellation or a future return credit. A refund does not restore stock. Void is only for an erroneous record, not a cash refund.</p>
+<form id="paymentForm" hidden><h2 id="formHeading">Record received payment</h2>
+<div class="fields"><label>Amount (INR)<input id="amount" type="number" min="0.01" step="0.01" max="999999999999.99" required></label>
+<label>Transaction date<input id="paymentDate" type="date" required></label>
+<label>Payment method<select id="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank_transfer">Bank transfer</option><option value="other">Other</option></select></label>
+<label>Transfer reference<input id="reference" maxlength="120" placeholder="UPI / bank / card reference"></label>
+<label id="reasonLabel">Note<input id="reason" maxlength="250"></label></div>
+<p>Only record funds actually received or returned. Never enter card numbers, PINs or passwords.</p>
+<button type="submit" id="savePayment">Record payment</button> <button type="button" id="cancelRefund" class="secondary" hidden>Back to payments</button>
+</form>
+<h2>Payment and correction history</h2>
+<div class="scroll"><table><thead><tr><th>Receipt / date</th><th>Type</th><th>Amount</th><th>Method / reference</th><th>Audit history</th><th>Actions</th></tr></thead><tbody id="paymentHistory"></tbody></table></div>
+</section>
+<section class="panel">
+<h2>Order balances</h2><form id="searchForm" class="fields"><label>Search order number<input type="search" maxlength="100" id="search" placeholder="ORD-…"></label><button type="submit">Search</button></form>
+<div class="scroll"><table><thead><tr><th>Order</th><th>Fulfillment</th><th>Total</th><th>Net collected</th><th>Outstanding</th><th>Payment status</th><th>Action</th></tr></thead><tbody id="orderBalances"></tbody></table></div>
+<div class="paging"><button id="prev" class="secondary" type="button">Previous</button><span id="pageInfo">—</span><button id="next" class="secondary" type="button">Next</button></div>
+</section>
+</div></main>
+<section id="receiptPrint" aria-label="Printable receipt"></section>
+<script src="payments.js"></script><script src="permissions.js" defer></script>
+</body></html>

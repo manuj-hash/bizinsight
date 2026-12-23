@@ -31,7 +31,7 @@ function draw(report){
         cell([item.reference,item.description].filter(Boolean).join(" · ")||"—");
         cell(item.voided_at?"Voided: "+item.void_reason:"Recorded");
         const action=row.insertCell();
-        if(!item.voided_at&&allowed("finance.void")){
+        if(!item.voided_at&&(!item.source_type||item.source_type==="manual")&&allowed("finance.void")){
             const button=document.createElement("button");button.className="secondary";button.textContent="Void";button.type="button";
             button.addEventListener("click",async()=>{
                 const reason=prompt("Enter a reason to void this entry (history will be retained).");
@@ -41,6 +41,8 @@ function draw(report){
                 try{const result=await api("/"+encodeURIComponent(item.id)+"/void",{method:"POST",body:JSON.stringify({reason})});status(result.message);await load();}
                 catch(error){status(error.message,true);button.disabled=false;}
             });action.append(button);
+        }else if(item.source_type==="order_payment"||item.source_type==="order_refund"){
+            action.textContent="Order payments";
         }else action.textContent="—";
     }
     $("pageInfo").textContent=total?(offset+1)+"–"+Math.min(total,offset+50)+" of "+total:"0 entries";

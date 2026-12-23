@@ -1,0 +1,11 @@
+const router=require("express").Router();
+const protect=require("../middleware/authMiddleware");
+const {requirePermission}=protect;
+const payments=require("../controllers/paymentController");
+router.use(protect);
+router.get("/",requirePermission("payments.view"),payments.list);
+router.get("/:orderId",requirePermission("payments.view"),payments.history);
+router.post("/:orderId",requirePermission("payments.record"),payments.record);
+router.post("/:orderId/:paymentId/refund",requirePermission("payments.refund"),payments.refund);
+router.post("/:orderId/:paymentId/void",requirePermission("payments.void"),payments.voidPayment);
+module.exports=router;

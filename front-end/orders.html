@@ -83,6 +83,7 @@ const API="/api";
 const token=()=>sessionStorage.getItem("bizinsight_token");
 let products=[];
 let customers=[];
+let orderAccess=null;
 const currentUser=JSON.parse(sessionStorage.getItem("bizinsight_user")||"{}");
 
 function headers(json=false){
@@ -186,6 +187,9 @@ async function loadOrders(){
             if(order.status==="pending"){addAction("Process","processing");addAction("Complete","completed");addAction("Cancel","cancelled");}
             if(order.status==="processing"){addAction("Complete","completed");addAction("Cancel","cancelled");}
             if(order.status==="completed"||order.status==="cancelled") actions.textContent="—";
+            if(orderAccess&&(orderAccess.role==="admin"||orderAccess.permissions.has("payments.view"))){
+                const link=document.createElement("a");link.href="payments.html?order="+encodeURIComponent(order.id);link.textContent="Payments";link.style.marginLeft="8px";actions.append(link);
+            }
         });
     }catch(error){
         body.innerHTML='<tr><td colspan="6">Unable to load orders.</td></tr>';
@@ -195,7 +199,7 @@ async function loadOrders(){
 async function changeStatus(order,status){
     let reason=null;
     if(status==="cancelled"){
-        reason=prompt("Why is this order being cancelled? Stock will be restored.", "Customer cancellation");
+        reason=prompt("Why is this order being cancelled? Refund any received payments first. Stock will be restored.", "Customer cancellation");
         if(!reason||reason.trim().length<3) return;
     }
     try{
@@ -274,6 +278,7 @@ document.getElementById("customerSelect").addEventListener("change",()=>{
     const details=document.getElementById("buyerDetails");
     if(details)details.hidden=Boolean(customer);
 });
+document.addEventListener("bizinsight:access-ready",event=>{orderAccess=event.detail;loadOrders();});
 document.addEventListener("DOMContentLoaded",async()=>{
     if(!token()){window.location.href="index.html";return;}
     try{await loadReferenceData();await loadOrders();}

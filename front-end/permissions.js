@@ -10,6 +10,7 @@ const pageMap={
  "analytics.html":["analytics.view","inventory.view"],
  "reports.html":["reports.view"],
  "finance.html":["finance.view","finance.create"],
+ "payments.html":["payments.view"],
  "staff.html":["staff.view","staff.manage"],
  "access-control.html":["staff.view"],
  "communication.html":["communication.access"],
@@ -20,6 +21,7 @@ const hrefPermission={
  "orders.html":["orders.view"],"customers.html":["customers.view"],
  "analytics.html":["analytics.view","inventory.view"],"reports.html":["reports.view"],
  "finance.html":["finance.view","finance.create"],
+ "payments.html":["payments.view"],
  "staff.html":["staff.view","staff.manage"],"access-control.html":["staff.view"],
  "communication.html":["communication.access"]
 };
@@ -44,7 +46,7 @@ function takeAccessNotice(){
 function denyAccess(message,granted){
  sessionStorage.setItem(NOTICE_KEY,message);
  const current=location.pathname.split("/").pop();
- const fallback=["dashboard.html","inventory.html","orders.html","customers.html","analytics.html","reports.html","finance.html","communication.html","profile.html"]
+ const fallback=["dashboard.html","inventory.html","orders.html","customers.html","analytics.html","reports.html","finance.html","payments.html","communication.html","profile.html"]
   .find(file=>file==="profile.html"||hasAny(hrefPermission[file]||[],granted||new Set()));
  location.replace(fallback||"profile.html");
 }
@@ -133,6 +135,10 @@ async function init(){
    else if(required&&!admin&&!hasAny(required,granted))link.hidden=true;
   });
   const sidebar=document.querySelector(".sidebar");
+  if(sidebar&&!sidebar.querySelector('a[href="payments.html"]')&&(admin||granted.has("payments.view"))){
+   const link=document.createElement("a");link.href="payments.html";link.textContent="Order Payments";
+   sidebar.insertBefore(link,sidebar.querySelector('a[href="profile.html"]')||null);
+  }
   if(sidebar&&!sidebar.querySelector('a[href="finance.html"]')&&(admin||hasAny(["finance.view","finance.create"],granted))){
    const link=document.createElement("a");link.href="finance.html";link.textContent="Finance";
    sidebar.insertBefore(link,sidebar.querySelector('a[href="profile.html"]')||null);
