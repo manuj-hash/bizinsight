@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "regions": [
+    "bom1"
+  ],
+  "functions": {
+    "index.js": {
+      "includeFiles": "front-end/**"
+    }
+  }
+}
