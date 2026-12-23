@@ -45,7 +45,28 @@
 <form id="reconciliationFilter" class="fields"><label>From<input id="reconcileStart" type="date" required></label><label>To<input id="reconcileEnd" type="date" required></label><button type="submit">Reconcile</button></form>
 <div class="cards" id="reconciliationMetrics"></div><h3>Supplier accounting and inventory</h3><div class="cards" id="supplierMetrics"></div><p id="supplierCoverage"></p>
 <p id="costCoverage" role="status"></p>
-<p>Estimated gross margin excludes tax and accounts for saleable restocks, not complete accounting profit. Supplier liabilities, operating expense classification and historical cost reconciliation remain separate.</p>
+<p>Estimated gross margin excludes tax and accounts for saleable restocks, not complete accounting profit. The period profit and loss report below uses recorded accounting postings and actual forward completion dates.</p>
+</section>
+<section class="panel" id="accountingPanel" hidden>
+<h2>Period profit and loss</h2>
+<p>Recognized completed sales and return credits by event date, documented accounting postings, and verified cost layers. Recorded profit is not a guarantee that all business costs or historical revenue have been entered.</p>
+<div class="cards" id="accountingMetrics"></div><p id="accountingCoverage" role="status"></p>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Amount</th><th>Evidence</th><th>Cash link</th><th>Status</th><th>Action</th></tr></thead><tbody id="accountingHistory"></tbody></table></div>
+<div class="paging"><button class="secondary" id="accountingPrev" type="button">Previous</button><span id="accountingPage"></span><button class="secondary" id="accountingNext" type="button">Next</button></div>
+</section>
+<section class="panel" id="accountingRecordPanel" hidden>
+<h2>Recognize a documented accounting posting</h2>
+<p>Use the recognition date and amount from your supporting record. This does not create or move cash; record an actual cash payment separately.</p>
+<form id="accountingForm" class="fields">
+<label>Recognition date<input id="accountingDate" type="date" required></label>
+<label>Type<select id="accountingKind"><option value="operating_expense">Operating expense</option><option value="other_income">Other income</option><option value="other_expense">Other expense</option><option value="income_tax">Income tax</option></select></label>
+<label>Category<input id="accountingCategory" maxlength="80" required></label>
+<label>Amount (INR)<input id="accountingAmount" type="number" min="0.01" step="0.01" max="999999999999.99" required></label>
+<label>Unique document reference<input id="accountingReference" maxlength="120" required></label>
+<label>Notes (optional)<input id="accountingNotes" maxlength="500"></label>
+<label>Matching manual cash entry (optional)<select id="accountingCash"><option value="">No linked cash entry</option></select></label>
+<button type="submit" id="accountingSave">Record posting</button>
+</form>
 </section>
 <section id="recordPanel" class="panel" hidden>
 <h2>Record cash entry</h2>

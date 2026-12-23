@@ -54,6 +54,7 @@
         <div class="chart-box">
             <h2>Sales Overview</h2>
             <canvas id="salesChart"></canvas>
+            <div id="salesChartFallback" hidden aria-label="Monthly completed sales"></div>
         </div>
 
     </div>
@@ -183,7 +184,22 @@ function displaySalesChart(monthlyData) {
         salesChart = null;
     }
 
-    const ctx = document.getElementById("salesChart");
+    const fallback=document.getElementById("salesChartFallback"),canvas=document.getElementById("salesChart");
+    if(typeof Chart==="undefined"){
+        canvas.hidden=true;fallback.hidden=false;fallback.replaceChildren();
+        const max=Math.max(1,...values.map(v=>Math.abs(v)));
+        labels.forEach((label,i)=>{
+            const row=document.createElement("div");row.className="local-chart-row";
+            const caption=document.createElement("span");caption.textContent=label;
+            const track=document.createElement("div");track.className="local-chart-track";
+            const bar=document.createElement("div");bar.className="local-chart-bar";bar.style.width=(Math.abs(values[i])/max*100)+"%";track.append(bar);
+            const amount=document.createElement("strong");amount.textContent=formatCurrency(values[i]);row.append(caption,track,amount);fallback.append(row);
+        });
+        if(!labels.length)fallback.textContent="No sales recorded for this period.";
+        return;
+    }
+    fallback.hidden=true;canvas.hidden=false;
+    const ctx = canvas;
 
     salesChart = new Chart(ctx, {
         type: "bar",

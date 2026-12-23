@@ -1,6 +1,7 @@
 
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
+require("./config/validateProductionEnv").validateProductionEnv(process.env);
 
 const express = require("express");
 const cors = require("cors");
@@ -26,6 +27,12 @@ app.use(cors({
         return callback(null, false);
     }
 }));
+app.use((req,res,next)=>{
+    res.set("X-Content-Type-Options","nosniff");
+    res.set("X-Frame-Options","DENY");
+    res.set("Referrer-Policy","same-origin");
+    next();
+});
 app.use(express.json({ limit: "1mb" }));
 
 // Exact frontend location
@@ -97,7 +104,8 @@ app.use((req, res) => {
 
 // Error handler
 app.use((error, req, res, next) => {
-    console.error("Server Error:", error);
+    if(process.env.NODE_ENV==="production")console.error("Server Error: request failed");
+    else console.error("Server Error:", error);
     res.status(500).json({
         message: "Internal server error"
     });

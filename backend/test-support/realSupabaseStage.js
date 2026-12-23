@@ -99,6 +99,8 @@ async function signin(page,email){
   assert.ok(staffRelogin.token);
   await api("/auth/logout",{method:"POST",token:staffRelogin.token,expect:204});
   console.log("PASS real Supabase Auth invitation email, browser activation, login, role boundary and local provider logout");
+  // New staff session for permission checks after the prior sessions were logged out.
+  const staffApiToken=(await api("/auth/login",{method:"POST",body:{email:staffEmail,password},token:null})).token;
   // Real inventory, sales, cash and purchasing transactions via the API.
   const product=(await api("/products",{method:"POST",body:{sku:"STAGE-001",name:"Staging product",price:50,cost_price:20,stock_quantity:10},expect:201})).product;
   const order=(await api("/orders",{method:"POST",body:{items:[{product_id:product.id,quantity:2}],status:"completed"},expect:201})).order;
@@ -110,7 +112,7 @@ async function signin(page,email){
   const receipt=await api("/purchasing/orders/"+po+"/receive",{method:"POST",body:{items:[{product_id:product.id,quantity:2}]},expect:201});
   const receipt2=await api("/purchasing/orders/"+po+"/receive",{method:"POST",body:{items:[{product_id:product.id,quantity:2}]},expect:201});
   const preBody={reference:"STAGE-PRE",reason:"Staging unbilled return",items:[{product_id:product.id,quantity:1}]},preRoute="/supplier-finance/receipts/"+receipt+"/returns",preKey=randomUUID();
-  await api(preRoute,{method:"POST",body:preBody,token:staffToken,expect:403});
+  await api(preRoute,{method:"POST",body:preBody,token:staffApiToken,expect:403});
   const pre=await api(preRoute,{method:"POST",body:preBody,key:preKey,expect:201});
   assert.equal(await api(preRoute,{method:"POST",body:preBody,key:preKey,expect:201}),pre);
   const invoice=await api("/supplier-finance/invoices",{method:"POST",body:{receipt_ids:[receipt,receipt2],reference:"STAGE-INV",invoice_date:today,amount:"70",tax_amount:"6",freight_amount:"2",other_charges:"2"},expect:201});
@@ -120,12 +122,19 @@ async function signin(page,email){
   const report=await api("/finance/reconciliation?start="+today+"&end="+today);
   assert.equal(Number(report.net_cash),10);
   const products=await api("/products");assert.equal(products.find(p=>p.id===product.id).stock_quantity,11);
-  await api("/finance/lots?start="+today+"&end="+today,{token:staffToken,expect:403});
+  await api("/finance/lots?start="+today+"&end="+today,{token:staffApiToken,expect:403});
   const lots=await api("/finance/lots?start="+today+"&end="+today);
   assert.equal(lots.inventory_units,11);assert.equal(lots.unverified_goods_units,9);
   assert.equal(Number(lots.invoice_confirmed_inventory_goods_value),40);
   assert.equal(lots.verified_cogs,null);
-  console.log("PASS real Supabase sale, customer refund, purchase receipt, supplier credit, FIFO lots and cash reconciliation");
+  const posting={recognized_on:today,kind:"operating_expense",category:"Staging rent",amount:"10",document_ref:"STAGE-EXPENSE",notes:"Synthetic accounting fixture"};
+  await api("/finance/accounting",{method:"POST",body:posting,token:staffApiToken,expect:403});
+  const expenseKey=randomUUID(),expense=await api("/finance/accounting",{method:"POST",body:posting,key:expenseKey,expect:201});
+  assert.equal((await api("/finance/accounting",{method:"POST",body:posting,key:expenseKey,expect:201})).id,expense.id);
+  const pl=await api("/finance/accounting?start="+today+"&end="+today);
+  assert.equal(Number(pl.net_recognized_sales),50);assert.equal(Number(pl.recorded_operating_expenses),10);assert.equal(pl.recorded_net_profit,null);
+  await api("/auth/logout",{method:"POST",token:staffApiToken,expect:204});
+  console.log("PASS real Supabase sale, customer refund, purchase receipt, supplier credit, FIFO lots and cash/period accounting reconciliation");
   // Browser visits every existing business page against the real services.
   await signin(page,adminEmail);
   const pages=["dashboard","inventory","orders","customers","analytics","reports","staff","access-control","profile","communication","finance","payments","purchasing","returns","supplier-finance"];

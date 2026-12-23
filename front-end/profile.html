@@ -35,7 +35,7 @@
 <div class="profile-card">
     <div id="message" role="status" aria-live="polite"></div>
     <div class="profile-header">
-        <img id="profileImage" src="https://ui-avatars.com/api/?name=BizInsight&background=6a11cb&color=fff&size=256" alt="Profile avatar">
+        <div id="profileImage" class="profile-initials" role="img" aria-label="Profile initials">BI</div>
         <div class="profile-text">
             <h2 id="profileName">Loading...</h2>
             <p id="profileRole">Loading profile...</p>
@@ -112,7 +112,7 @@ function displayProfile(data){
     document.getElementById("phone").textContent=profileData.phone||"—";
     document.getElementById("role").textContent=profileData.role||"—";
     document.getElementById("createdAt").textContent=profileData.created_at?new Date(profileData.created_at).toLocaleDateString("en-IN"):"—";
-    document.getElementById("profileImage").src="https://ui-avatars.com/api/?name="+encodeURIComponent(name)+"&background=6a11cb&color=fff&size=256";
+    document.getElementById("profileImage").textContent=name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]||"").join("").toUpperCase()||"BI";
     document.getElementById("editName").value=profileData.full_name||"";
     document.getElementById("editPhone").value=profileData.phone||"";
 }

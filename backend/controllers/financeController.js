@@ -60,4 +60,19 @@ const lots = async (req,res) => {
         return error?dbError(res,error):res.json(data);
     }catch{return dbError(res);}
 };
-module.exports={report,record,voidEntry,reconcile,lots};
+const accountingReport=async(req,res)=>{
+    const {start,end,offset="0"}=req.query;
+    if(!date(start)||!date(end)||end<start||Date.parse(end)-Date.parse(start)>366*86400000||typeof offset!=="string"||!/^\d{1,9}$/.test(offset))return invalid(res,"Select a valid report date range.");
+    res.set("Cache-Control","no-store");
+    try{const {data,error}=await req.adminDb.rpc("period_accounting_report",{p_actor:req.user.id,p_start:start,p_end:end,p_offset:Number(offset)});return error?dbError(res,error):res.json(data);}catch{return dbError(res);}
+};
+const accountingRecord=async(req,res)=>{
+    const {recognized_on,kind,category,amount,document_ref,notes="",cash_entry_id=null}=req.body||{},key=req.get("Idempotency-Key");
+    if(!uuid(key)||!date(recognized_on)||!["operating_expense","other_income","other_expense","income_tax"].includes(kind)||!text(category,80,true)||!money(amount)||!text(document_ref,120,true)||!text(notes,500)||(cash_entry_id!==null&&!uuid(cash_entry_id)))return invalid(res,"Valid accounting posting details and document reference required.");
+    try{const {data,error}=await req.adminDb.rpc("record_accounting_posting",{p_actor:req.user.id,p_key:key,p_date:recognized_on,p_kind:kind,p_category:category.trim(),p_amount:amount,p_ref:document_ref.trim(),p_notes:notes.trim()||null,p_cash:cash_entry_id});return error?dbError(res,error):res.status(201).json({id:data,message:"Accounting posting recorded without changing cash."});}catch{return dbError(res);}
+};
+const accountingVoid=async(req,res)=>{
+    if(!uuid(req.params.id)||!text(req.body?.reason,250,true))return invalid(res,"Valid posting and correction reason required.");
+    try{const {data,error}=await req.adminDb.rpc("void_accounting_posting",{p_actor:req.user.id,p_id:req.params.id,p_reason:req.body.reason.trim()});return error?dbError(res,error):res.json({id:data,message:"Posting voided. Audit history retained."});}catch{return dbError(res);}
+};
+module.exports={report,record,voidEntry,reconcile,lots,accountingReport,accountingRecord,accountingVoid};

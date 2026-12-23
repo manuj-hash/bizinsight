@@ -144,3 +144,4 @@ body{
 #salesChart{
     max-height:350px;
 }
+.local-chart-row{display:grid;grid-template-columns:minmax(60px,1fr) minmax(90px,4fr) minmax(100px,1.5fr);gap:12px;align-items:center;margin:12px 0}.local-chart-track{height:18px;border-radius:5px;background:#e9e6f5;overflow:hidden}.local-chart-bar{height:100%;background:#6a11cb;border-radius:5px}.local-chart-row strong{text-align:right;font-size:13px}

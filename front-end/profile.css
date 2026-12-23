@@ -160,3 +160,4 @@ body{
 .password-btn:hover{
     background:#555;
 }
+.profile-initials{width:100px;height:100px;flex:0 0 100px;border-radius:50%;background:#6a11cb;color:#fff;display:grid;place-items:center;font-size:34px;font-weight:700}
