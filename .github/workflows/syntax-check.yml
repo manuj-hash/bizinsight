@@ -2,9 +2,12 @@ name: BizInsight syntax checks
 
 on:
   push:
-    branches: [main, improvements/phase-1, fix/permission-boundary-and-integration]
+    branches: [main, improvements/phase-1, fix/permission-boundary-and-integration, hardening/release-candidate]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   syntax:
@@ -17,7 +20,16 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --prefix backend
-      - name: Run security and integration contract tests
+      - name: Install PostgreSQL test binaries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql
+          PG_BIN="$(find /usr/lib/postgresql -path '*/bin/initdb' -printf '%h\n' | sort -V | tail -1)"
+          test -x "$PG_BIN/initdb" && test -x "$PG_BIN/pg_ctl" && test -x "$PG_BIN/psql"
+          echo "BIZINSIGHT_PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
+      - name: Run security and integration contract tests (native concurrency mandatory)
+        env:
+          BIZINSIGHT_REQUIRE_NATIVE_PG: "1"
         run: npm test --prefix backend
       - run: node scripts/check-syntax.js
       - name: Audit production dependencies

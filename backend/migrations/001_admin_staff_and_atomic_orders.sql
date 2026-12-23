@@ -2,10 +2,10 @@
 -- Apply this SQL to the bizinsight-india Supabase project before using the updated API.
 
 ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_role_check;
-ALTER TABLE public.profiles ADD CONSTRAINT profiles_role_check CHECK (role IN ('admin', 'staff'));
-
--- Existing admin remains unchanged. Legacy normal users become staff.
+-- Normalize legacy rows before enforcing the new constraint (fresh staging replay).
+-- This historical migration is already recorded in production; do not replay it there.
 UPDATE public.profiles SET role = 'staff' WHERE role = 'user';
+ALTER TABLE public.profiles ADD CONSTRAINT profiles_role_check CHECK (role IN ('admin', 'staff'));
 
 -- New public registrations default to staff; never trust a role from user metadata.
 CREATE OR REPLACE FUNCTION public.handle_new_bizinsight_user()

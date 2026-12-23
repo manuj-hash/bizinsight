@@ -1,0 +1,54 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {PGlite}=require("@electric-sql/pglite");
+const {install,files,admin,staff,product,customer,order}=require("../test-support/stagingFixture");
+test("all repository migrations upgrade a populated isolated baseline; actual RLS and grants enforce permissions",async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ const applied=[];await install(db,{onMigration:name=>applied.push(name)});
+ assert.deepEqual(applied,files);
+ const rows=async(sql,params=[]) => (await db.query(sql,params)).rows;
+ const count=async(sql,params=[])=>Number((await rows(sql,params))[0].n);
+ assert.equal(await count("SELECT count(*) n FROM profiles"),2);
+ assert.equal(await count("SELECT count(*) n FROM orders WHERE id=$1",[order]),1);
+ assert.equal(await count("SELECT count(*) n FROM order_items WHERE order_id=$1",[order]),1);
+ assert.equal(await count("SELECT count(*) n FROM private.order_line_costs"),0,"historic costs must not be invented");
+ assert.equal(await count("SELECT stock_quantity n FROM products WHERE id=$1",[product]),5);
+ assert.equal(await count("SELECT sum(quantity_delta) n FROM inventory_movements WHERE product_id=$1",[product]),5);
+ assert.equal(await count("SELECT count(*) n FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE n.nspname='public' AND c.relkind='r' AND NOT relrowsecurity"),0);
+ assert.equal(await count("SELECT count(*) n FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE n.nspname='private' AND c.relkind='r' AND NOT relrowsecurity"),0);
+ const publicFunctions=await rows("SELECT proname FROM pg_proc p JOIN pg_namespace n ON p.pronamespace=n.oid WHERE n.nspname='public' AND p.prosecdef AND (has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('authenticated',p.oid,'EXECUTE'))");
+ assert.deepEqual(publicFunctions,[],"no client-callable public SECURITY DEFINER functions");
+ await db.exec("SET ROLE anon");
+ await assert.rejects(rows("SELECT id FROM products"),/permission denied/);
+ await assert.rejects(rows("SELECT * FROM finance_entries"),/permission denied/);
+ await db.exec("RESET ROLE;SET ROLE authenticated");
+ await rows("SELECT set_config('request.jwt.claim.sub',$1,false)",[staff]);
+ assert.equal(await count("SELECT count(id) n FROM products"),0);
+ assert.equal(await count("SELECT count(*) n FROM orders"),0);
+ assert.equal(await count("SELECT count(*) n FROM profiles"),1);
+ await assert.rejects(rows("UPDATE profiles SET role='admin' WHERE id=$1",[staff]),/permission denied/);
+ await assert.rejects(rows("UPDATE products SET stock_quantity=999"),/permission denied/);
+ await assert.rejects(rows("SELECT cost_price FROM products"),/permission denied/);
+ await assert.rejects(rows("SELECT email FROM customers"),/permission denied/);
+ for(const name of ["finance_entries","supplier_invoices","supplier_cash","supplier_returns","order_payments","order_returns","user_permissions","employee_compensation"]){
+  await assert.rejects(rows("SELECT * FROM "+name),/permission denied/,name);
+ }
+ await assert.rejects(rows("SELECT public.supplier_finance_workspace($1,0)",[admin]),/permission denied/);
+ await db.exec("RESET ROLE");
+ await rows("INSERT INTO user_permissions(user_id,permission_code,granted_by) VALUES($1,'inventory.view',$2)",[staff,admin]);
+ await db.exec("SET ROLE authenticated");
+ assert.equal(await count("SELECT count(id) n FROM products"),1);
+ await assert.rejects(rows("SELECT cost_price FROM products"),/permission denied/);
+ await db.exec("RESET ROLE; UPDATE permission_catalog SET is_active=false WHERE code='inventory.view';SET ROLE authenticated");
+ assert.equal(await count("SELECT count(id) n FROM products"),0);
+ await rows("SELECT set_config('request.jwt.claim.sub',$1,false)",[admin]);
+ assert.equal(await count("SELECT count(id) n FROM products"),1);
+ assert.equal(await count("SELECT count(*) n FROM orders"),1);
+ // Service RPCs still enforce actor permissions even though service_role bypasses RLS.
+ await db.exec("RESET ROLE;SET ROLE service_role");
+ await assert.rejects(rows("SELECT public.supplier_finance_workspace($1,0)",[staff]),/permission required/);
+ const result=(await rows("SELECT public.supplier_finance_workspace($1,0) AS data",[admin]))[0].data;
+ assert.equal(result.total,0);
+ assert.equal(await count("SELECT count(*) n FROM customers WHERE id=$1",[customer]),1);
+});

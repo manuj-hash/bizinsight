@@ -12,9 +12,11 @@ const {randomUUID}=require("node:crypto");
 const {setup,admin,order,order2,product}=require("../test-support/paymentFixture");
 const run=promisify(execFile);
 const pgConfig=spawnSync("pg_config",["--bindir"],{encoding:"utf8"});
-const bin=pgConfig.status===0?pgConfig.stdout.trim():"";
+const bin=process.env.BIZINSIGHT_PG_BIN||(pgConfig.status===0?pgConfig.stdout.trim():"");
 const native=bin&&["initdb","pg_ctl","psql"].every(x=>fs.existsSync(path.join(bin,x)))&&process.getuid?.()!==0;
-test("native PostgreSQL independent sessions contend on payment request and order locks",{skip:native?false:"Native PostgreSQL binaries or non-root execution unavailable"},async t=>{
+const required=process.env.BIZINSIGHT_REQUIRE_NATIVE_PG==="1";
+test("native PostgreSQL independent sessions contend on payment request and order locks",{skip:!native&&!required?"Native PostgreSQL binaries or non-root execution unavailable":false},async t=>{
+ assert.ok(native,"Native PostgreSQL binaries and non-root execution are required for release checks");
  const root=fs.mkdtempSync(path.join(os.tmpdir(),"bizinsight-payment-"));
  const data=path.join(root,"db"),socket=path.join(root,"socket");fs.mkdirSync(socket);
  const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith("PG")));
@@ -56,5 +58,21 @@ test("native PostgreSQL independent sessions contend on payment request and orde
  assert.match(supplierRace.find(x=>x.status==="rejected").reason.stderr,/exceeds outstanding/);
  assert.equal(await service("SELECT count(*) FROM supplier_cash"),"2");
  assert.equal(await service("SELECT outstanding FROM private.supplier_balance('"+invoice+"')"),"0.00");
+
+ // Verify the complete schema on the same native server in a separate empty database.
+ // Roles are cluster-wide, so omit their three CREATE ROLE statements here.
+ const full=require("../test-support/stagingFixture");
+ await sql("CREATE DATABASE full_staging");
+ const fullDbArgs=["-X","-qAt","-v","ON_ERROR_STOP=1","-h",socket,"-p","5432","-U","fixture_admin","-d","full_staging"];
+ fs.writeFileSync(fixtureFile,full.platform.replace(/^CREATE ROLE .*;$/gm,"")+full.initial+full.seed);
+ await pg("psql",[...fullDbArgs,"-f",fixtureFile]);
+ for(const name of full.files){
+   fs.writeFileSync(fixtureFile,full.migration(name));
+   await pg("psql",[...fullDbArgs,"-f",fixtureFile]);
+ }
+ const fullSql=statement=>pg("psql",[...fullDbArgs,"-c",statement]);
+ assert.equal((await fullSql("SELECT count(*) FROM orders")).stdout.trim(),"1");
+ assert.equal((await fullSql("SELECT sum(quantity_delta) FROM inventory_movements")).stdout.trim(),"5");
+ assert.equal((await fullSql("SELECT count(*) FROM private.order_line_costs")).stdout.trim(),"0");
 
 });
