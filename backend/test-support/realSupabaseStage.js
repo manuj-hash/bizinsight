@@ -220,6 +220,10 @@ async function signin(page,email){
   }
   await page.locator("#savePermissions").click();
   await page.getByText("Permissions saved successfully.",{exact:true}).waitFor();
+  const assigned=(await api("/permissions/users/"+invite.employee.id)).assigned.filter(p=>p.is_active).map(p=>p.permission_code);
+  for(const permission of ["inventory.view","communication.access","communication.team","communication.issues.access","communication.complaints.submit"])assert.ok(assigned.includes(permission),"Browser grant missing: "+permission);
+  const backupAssigned=(await api("/permissions/users/"+backupInvite.employee.id)).assigned.filter(p=>p.is_active).map(p=>p.permission_code);
+  assert.ok(!backupAssigned.includes("inventory.view"),"Permission applied to wrong employee");
   await open("communication");
   await page.locator("#teamForm input[name=title]").fill("Synthetic staging team message");
   await page.locator("#teamDepartment").selectOption(department.id);

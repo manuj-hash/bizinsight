@@ -12,13 +12,13 @@
 <h1>Access Control</h1><p class="muted">Admin assigns Manager access and delegation authority. Managers can only grant or deactivate Staff permissions delegated by Admin.</p>
 <div id="status" role="status" class="muted">Loading access controls…</div>
 <div class="access-grid">
-<section class="access-card"><h2>1. Select employee</h2><label for="employee">Employee</label><select id="employee"><option value="">Loading employees…</option></select><div id="employeeInfo" class="muted"></div><h3>Module and action permissions</h3><div id="permissionList" class="permission-list"></div><div class="actions"><button id="savePermissions">Save permissions</button></div></section>
-<section class="access-card" id="delegationCard"><h2>2. Delegate authority to Manager</h2><p class="muted">Only Admin can change delegation. These controls define what a Manager may grant or deactivate for Staff.</p><div id="delegationList" class="permission-list"></div><div class="actions"><button id="saveDelegations">Save Manager delegation</button></div></section>
+<section class="access-card"><h2>1. Select employee</h2><label for="employee">Employee</label><select id="employee"><option value="">Loading employees…</option></select><div id="employeeInfo" class="muted"></div><h3>Module and action permissions</h3><div id="permissionList" class="permission-list"></div><div class="actions"><button id="savePermissions" disabled>Save permissions</button></div></section>
+<section class="access-card" id="delegationCard"><h2>2. Delegate authority to Manager</h2><p class="muted">Only Admin can change delegation. These controls define what a Manager may grant or deactivate for Staff.</p><div id="delegationList" class="permission-list"></div><div class="actions"><button id="saveDelegations" disabled>Save Manager delegation</button></div></section>
 </div></main></div>
 <script>
 const API="/api",token=()=>sessionStorage.getItem("bizinsight_token");
 const headers=()=>({Authorization:"Bearer "+token(),"Content-Type":"application/json"});
-let me=null,employees=[],catalog=[],assigned=[],delegations=[],selectedEmployee=null;
+let me=null,employees=[],catalog=[],assigned=[],delegations=[],selectedEmployee=null,requestedEmployee=0,loadedEmployeeId=null,saving=false;
 const $=id=>document.getElementById(id);
 function status(message,error=false){$("status").textContent=message;$("status").style.color=error?"#b42318":"#16794b";}
 async function api(path,options={}){const r=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"Request failed");return d;}
@@ -54,14 +54,27 @@ function renderDelegations(){
   box.append(grant,revoke);row.appendChild(box);host.appendChild(row);
  });
 }
-async function loadEmployee(){
- const id=$("employee").value;if(!id)return;
- selectedEmployee=employees.find(e=>e.id===id);$("employeeInfo").textContent=selectedEmployee.full_name+" · "+selectedEmployee.role+" · "+(selectedEmployee.department_id||"Company scope");
- const data=await api("/permissions/users/"+encodeURIComponent(id));
- catalog=data.catalog||[];assigned=data.assigned||[];
- delegations=me.role==="manager"?(data.delegations||[]):delegations;
- renderPermissions();
+function updateSaveState(){
+ const ready=Boolean(loadedEmployeeId&&loadedEmployeeId===$("employee").value&&!saving);
+ $("savePermissions").disabled=!ready;$("saveDelegations").disabled=!ready||selectedEmployee?.role!=="manager";
 }
+async function loadEmployee(){
+ const id=$("employee").value,request=++requestedEmployee;
+ loadedEmployeeId=null;updateSaveState();$("permissionList").replaceChildren();$("delegationList").replaceChildren();
+ if(!id)return;
+ const employee=employees.find(e=>e.id===id);if(!employee)return;
+ $("employeeInfo").textContent=employee.full_name+" · "+employee.role+" · "+(employee.department_id||"Company scope");
+ const data=await api("/permissions/users/"+encodeURIComponent(id));
+ if(request!==requestedEmployee||id!==$("employee").value)return;
+ selectedEmployee=employee;catalog=data.catalog||[];assigned=data.assigned||[];
+ delegations=me.role==="manager"?(data.delegations||[]):delegations;
+ loadedEmployeeId=id;renderPermissions();renderDelegations();updateSaveState();
+}
+function startSave(){
+ if(saving||!loadedEmployeeId||loadedEmployeeId!==$("employee").value)return false;
+ saving=true;$("employee").disabled=true;updateSaveState();return true;
+}
+function endSave(){saving=false;$("employee").disabled=false;updateSaveState();}
 async function init(){
  if(!token()){location.href="index.html";return;}
  try{
@@ -72,24 +85,26 @@ async function init(){
   $("employee").replaceChildren();
   employees.forEach(e=>{const o=document.createElement("option");o.value=e.id;o.textContent=e.full_name+" ("+e.role+")";$("employee").appendChild(o);});
   if(!employees.length){status("No eligible employees found.",true);return;}
-  $("employee").addEventListener("change",async()=>{try{await loadEmployee();renderDelegations();}catch(e){status(e.message,true);}});
-  await loadEmployee();renderDelegations();
+  $("employee").addEventListener("change",async()=>{try{await loadEmployee();}catch(e){status(e.message,true);}});
+  await loadEmployee();
   status("Access controls loaded.");
  }catch(e){status(e.message,true);}
 }
 $("savePermissions").addEventListener("click",async()=>{
+ if(!startSave())return;
  try{
   const id=$("employee").value;if(!id)throw new Error("Select an employee");
-  const checks=[...$("permissionList").querySelectorAll('input[type="checkbox"]')];
+  const checks=[...$("permissionList").querySelectorAll('input[type="checkbox"]')].filter(input=>!input.disabled).map(input=>({value:input.value,checked:input.checked}));
   for(const input of checks){
    const current=assigned.find(p=>p.permission_code===input.value&&p.is_active);
    if(input.checked&&!current)await api("/permissions/users/"+id,{method:"POST",body:JSON.stringify({permission_code:input.value,action:"grant"})});
    if(!input.checked&&current)await api("/permissions/users/"+id,{method:"POST",body:JSON.stringify({permission_code:input.value,action:"revoke"})});
   }
   await loadEmployee();status("Permissions saved successfully.");
- }catch(e){status(e.message,true);}
+ }catch(e){status(e.message,true);await loadEmployee().catch(()=>{});}finally{endSave();}
 });
 $("saveDelegations").addEventListener("click",async()=>{
+ if(!startSave())return;
  try{
   const managerId=$("employee").value;if(!managerId||selectedEmployee?.role!=="manager")throw new Error("Select a Manager to configure delegation.");
   for(const p of catalog){
@@ -101,7 +116,7 @@ $("saveDelegations").addEventListener("click",async()=>{
    }
   }
   const latest=await api("/permissions/delegations");delegations=latest;renderDelegations();status("Manager delegation saved.");
- }catch(e){status(e.message,true);}
+ }catch(e){status(e.message,true);}finally{endSave();}
 });
 
 document.addEventListener("DOMContentLoaded",init);
