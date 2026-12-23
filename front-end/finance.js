@@ -1,0 +1,81 @@
+"use strict";
+const $=id=>document.getElementById(id);
+const token=()=>sessionStorage.getItem("bizinsight_token");
+const formatMoney=value=>Number(value).toLocaleString("en-IN",{style:"currency",currency:"INR"});
+let access,offset=0,total=0,activeRange,reportVersion=0;
+const allowed=code=>access?.role==="admin"||access?.permissions.has(code);
+function status(message,error=false){$("financeStatus").textContent=message;$("financeStatus").style.color=error?"#b42318":"#087c55";}
+async function api(path="",options={}){
+    const res=await fetch("/api/finance"+path,{...options,headers:{Authorization:"Bearer "+token(),"Content-Type":"application/json",...options.headers},cache:"no-store"});
+    const data=await res.json();
+    if(!res.ok)throw new Error(data.message||"Finance request failed");
+    return data;
+}
+function today(){
+    const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+    const part=key=>parts.find(p=>p.type===key).value;
+    return part("year")+"-"+part("month")+"-"+part("day");
+}
+function setDates(){const now=today();$("start").value=now.slice(0,8)+"01";$("end").value=now;$("entryDate").value=now;$("entryDate").max=now;}
+function draw(report){
+    $("income").textContent=formatMoney(report.income);$("expenses").textContent=formatMoney(report.expenses);
+    $("netCash").textContent=formatMoney(report.net_cash);
+    const body=$("entries");body.replaceChildren();
+    total=Number(report.total);
+    if(!report.entries.length){const td=body.insertRow().insertCell();td.colSpan=8;td.textContent="No transactions in this period.";}
+    for(const item of report.entries){
+        const row=body.insertRow();if(item.voided_at)row.classList.add("voided");
+        const cell=value=>{const el=row.insertCell();el.textContent=value??"—";return el;};
+        cell(item.entry_date);cell(item.kind==="income"?"Income":"Expense");cell(item.category);
+        cell(formatMoney(item.amount));cell(item.payment_method.replaceAll("_"," "));
+        cell([item.reference,item.description].filter(Boolean).join(" · ")||"—");
+        cell(item.voided_at?"Voided: "+item.void_reason:"Recorded");
+        const action=row.insertCell();
+        if(!item.voided_at&&allowed("finance.void")){
+            const button=document.createElement("button");button.className="secondary";button.textContent="Void";button.type="button";
+            button.addEventListener("click",async()=>{
+                const reason=prompt("Enter a reason to void this entry (history will be retained).");
+                if(!reason?.trim())return;
+                if(reason.length>250){status("Void reason must be at most 250 characters.",true);return;}
+                button.disabled=true;
+                try{const result=await api("/"+encodeURIComponent(item.id)+"/void",{method:"POST",body:JSON.stringify({reason})});status(result.message);await load();}
+                catch(error){status(error.message,true);button.disabled=false;}
+            });action.append(button);
+        }else action.textContent="—";
+    }
+    $("pageInfo").textContent=total?(offset+1)+"–"+Math.min(total,offset+50)+" of "+total:"0 entries";
+    $("previous").disabled=offset===0;$("next").disabled=offset+50>=total;
+}
+async function load(){
+    if(!allowed("finance.view"))return;
+    const version=++reportVersion;
+    try{const params=new URLSearchParams({...activeRange,offset:String(offset)});const report=await api("?"+params);if(version===reportVersion)draw(report);}
+    catch(error){if(version===reportVersion)status(error.message,true);}
+}
+$("filter").addEventListener("submit",event=>{event.preventDefault();activeRange={start:$("start").value,end:$("end").value};offset=0;load();});
+$("previous").addEventListener("click",()=>{offset=Math.max(0,offset-50);load();});
+$("next").addEventListener("click",()=>{if(offset+50<total){offset+=50;load();}});
+$("cashForm").addEventListener("submit",async event=>{
+    event.preventDefault();if(!allowed("finance.create"))return;$("save").disabled=true;
+    try{
+        const payload={entry_date:$("entryDate").value,kind:$("kind").value,category:$("category").value.trim(),amount:$("amount").value,payment_method:$("method").value,reference:$("reference").value.trim(),description:$("description").value.trim()};
+        const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(payload))))).map(b=>b.toString(16).padStart(2,"0")).join("");
+        const storageKey="bizinsight_finance_pending";
+        let pending=JSON.parse(sessionStorage.getItem(storageKey)||"null");
+        if(pending&&pending.digest!==digest){
+            if(!confirm("A previous transaction was not confirmed. Check the ledger before submitting different details. Continue with a new transaction?"))return;
+            pending=null;
+        }
+        if(!pending)pending={digest,key:crypto.randomUUID()};
+        sessionStorage.setItem(storageKey,JSON.stringify(pending));
+        const result=await api("",{method:"POST",headers:{"Idempotency-Key":pending.key},body:JSON.stringify(payload)});
+        sessionStorage.removeItem(storageKey);$("cashForm").reset();$("entryDate").value=today();
+        status(result.message);offset=0;await load();
+    }catch(error){status(error.message,true);}finally{$("save").disabled=false;}
+});
+$("logout").addEventListener("click",()=>{sessionStorage.clear();localStorage.removeItem("bizinsight_token");localStorage.removeItem("bizinsight_user");});
+document.addEventListener("bizinsight:access-ready",event=>{
+    access=event.detail;setDates();activeRange={start:$("start").value,end:$("end").value};
+    $("reportPanel").hidden=!allowed("finance.view");$("historyPanel").hidden=!allowed("finance.view");$("recordPanel").hidden=!allowed("finance.create");
+    load();
+});

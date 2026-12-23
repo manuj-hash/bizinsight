@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BizInsight | Finance</title>
+<link rel="stylesheet" href="inventory.css">
+<style>
+.finance{max-width:1220px;margin:auto;color:#17243b}.finance h1{font-size:30px;margin-bottom:8px}
+.finance p{color:#53657a;line-height:1.5;margin:0 0 20px}.finance .panel{background:white;border:1px solid #e1e8f3;border-radius:16px;padding:22px;margin:20px 0}
+.finance .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.finance .metric{background:white;border:1px solid #e1e8f3;border-radius:14px;padding:19px}
+.finance .metric span{display:block;color:#53657a;font-size:13px}.finance .metric strong{display:block;font-size:25px;margin-top:10px;overflow-wrap:anywhere}
+.finance label{display:grid;gap:7px;font-size:14px;font-weight:600}.finance input,.finance select,.finance textarea{width:100%;min-width:0;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:white;font:inherit}
+.finance button{border:0;border-radius:8px;background:#155bc2;color:white;font-weight:600;padding:11px 16px;cursor:pointer}.finance button:disabled{opacity:.5;cursor:not-allowed}.finance button.secondary{background:#edf2fa;color:#234c7a}
+.finance .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px;margin:16px 0;align-items:end}.finance .wide{grid-column:1/-1}
+.finance .scroll{overflow-x:auto;margin:16px 0}.finance table{width:100%;min-width:760px;border-collapse:collapse}.finance th,.finance td{text-align:left;padding:12px 8px;border-bottom:1px solid #e2e8f0;font-size:14px}
+.finance th{background:#f7f9fc;color:#52647e}.finance td{overflow-wrap:anywhere;max-width:230px}.finance .voided{color:#758197}
+.finance .paging{display:flex;justify-content:space-between;align-items:center;gap:12px}.finance [hidden]{display:none!important}
+.finance #financeStatus{margin:8px 0 16px;min-height:24px}.finance .credit{color:#087c55}.finance .debit{color:#b63a3a}
+@media(max-width:800px){body{padding:0}.sidebar{position:static;width:100%;height:auto;flex-direction:row;overflow-x:auto;align-items:center;padding:8px}.sidebar h2{font-size:20px;margin:0 12px}.sidebar a{white-space:nowrap;padding:8px;margin:0;font-size:13px}.main-content{margin:0;width:100%;padding:18px}.finance .cards{grid-template-columns:1fr}.finance .panel{padding:15px}}
+</style>
+</head>
+<body>
+<nav class="sidebar" aria-label="Main navigation">
+<h2>BizInsight</h2><a href="dashboard.html">Dashboard</a><a href="inventory.html">Inventory</a><a href="orders.html">Sales & Orders</a><a href="customers.html">Customers</a><a href="analytics.html">Analytics</a><a href="reports.html">Reports</a><a href="finance.html" class="active">Finance</a><a href="staff.html">Staff Management</a><a href="profile.html">Profile</a><a href="index.html" id="logout" class="lout">Logout</a>
+</nav>
+<main class="main-content"><div class="finance">
+<h1>Finance · Cash ledger</h1>
+<p>Record actual income received and expenses paid. Orders are not treated as payments. Net cash is not accounting profit.</p>
+<div id="financeStatus" role="status" aria-live="polite"></div>
+<section id="reportPanel" hidden>
+<form id="filter" class="panel fields">
+<label>From <input type="date" id="start" required></label>
+<label>To <input type="date" id="end" required></label>
+<button type="submit">Apply date range</button>
+</form>
+<div class="cards">
+<div class="metric"><span>Income received</span><strong id="income" class="credit">—</strong></div>
+<div class="metric"><span>Expenses paid</span><strong id="expenses" class="debit">—</strong></div>
+<div class="metric"><span>Net cash flow</span><strong id="netCash">—</strong></div>
+</div>
+</section>
+<section id="recordPanel" class="panel" hidden>
+<h2>Record cash entry</h2>
+<form id="cashForm">
+<div class="fields">
+<label>Type<select id="kind" required><option value="income">Income</option><option value="expense">Expense</option></select></label>
+<label>Transaction date<input id="entryDate" type="date" required></label>
+<label>Amount (INR)<input id="amount" type="number" min="0.01" max="999999999999.99" step="0.01" required></label>
+<label>Category<input id="category" maxlength="80" placeholder="e.g. Rent" required></label>
+<label>Payment method<select id="method" required><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>
+<label>Reference (optional)<input id="reference" maxlength="120" placeholder="Transaction reference"></label>
+<label class="wide">Description (optional)<textarea id="description" maxlength="500" rows="2"></textarea></label>
+</div>
+<button type="submit" id="save">Record transaction</button>
+</form>
+</section>
+<section class="panel" id="historyPanel" hidden>
+<h2>Transaction history</h2>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Amount</th><th>Method</th><th>Reference / notes</th><th>Status</th><th>Action</th></tr></thead><tbody id="entries"></tbody></table></div>
+<div class="paging"><button class="secondary" id="previous" type="button">Previous</button><span id="pageInfo">—</span><button class="secondary" id="next" type="button">Next</button></div>
+</section>
+</div></main>
+<script src="finance.js"></script><script src="permissions.js" defer></script>
+</body></html>

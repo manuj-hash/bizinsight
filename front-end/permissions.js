@@ -9,6 +9,7 @@ const pageMap={
  "customers.html":["customers.view"],
  "analytics.html":["analytics.view","inventory.view"],
  "reports.html":["reports.view"],
+ "finance.html":["finance.view","finance.create"],
  "staff.html":["staff.view","staff.manage"],
  "access-control.html":["staff.view"],
  "communication.html":["communication.access"],
@@ -18,6 +19,7 @@ const hrefPermission={
  "dashboard.html":["dashboard.view"],"inventory.html":["inventory.view"],
  "orders.html":["orders.view"],"customers.html":["customers.view"],
  "analytics.html":["analytics.view","inventory.view"],"reports.html":["reports.view"],
+ "finance.html":["finance.view","finance.create"],
  "staff.html":["staff.view","staff.manage"],"access-control.html":["staff.view"],
  "communication.html":["communication.access"]
 };
@@ -42,7 +44,7 @@ function takeAccessNotice(){
 function denyAccess(message,granted){
  sessionStorage.setItem(NOTICE_KEY,message);
  const current=location.pathname.split("/").pop();
- const fallback=["dashboard.html","inventory.html","orders.html","customers.html","analytics.html","reports.html","communication.html","profile.html"]
+ const fallback=["dashboard.html","inventory.html","orders.html","customers.html","analytics.html","reports.html","finance.html","communication.html","profile.html"]
   .find(file=>file==="profile.html"||hasAny(hrefPermission[file]||[],granted||new Set()));
  location.replace(fallback||"profile.html");
 }
@@ -131,6 +133,10 @@ async function init(){
    else if(required&&!admin&&!hasAny(required,granted))link.hidden=true;
   });
   const sidebar=document.querySelector(".sidebar");
+  if(sidebar&&!sidebar.querySelector('a[href="finance.html"]')&&(admin||hasAny(["finance.view","finance.create"],granted))){
+   const link=document.createElement("a");link.href="finance.html";link.textContent="Finance";
+   sidebar.insertBefore(link,sidebar.querySelector('a[href="profile.html"]')||null);
+  }
   if(sidebar&&!sidebar.querySelector('a[href="communication.html"]')&&(admin||granted.has("communication.access"))){
    const link=document.createElement("a");
    link.href="communication.html";link.textContent="Communication";link.dataset.bizCommunication="true";
