@@ -78,6 +78,7 @@ app.use("/api/permissions", require("./routes/permissionRoutes"));
 app.use("/api/communication", require("./routes/communicationRoutes"));
 app.use("/api/finance", require("./routes/financeRoutes"));
 app.use("/api/payments", require("./routes/paymentRoutes"));
+app.use("/api/purchasing", require("./routes/purchasingRoutes"));
 
 // Unknown API
 app.use("/api", (req, res) => {

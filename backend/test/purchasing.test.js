@@ -1,0 +1,68 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const {randomUUID}=require("node:crypto");
+const {PGlite}=require("@electric-sql/pglite");
+const {setup,admin,staff,product}=require("../test-support/paymentFixture");
+const {create}=require("../controllers/purchasingController");
+test("supplier purchases and partial stock receipts are atomic, authorized and retry safe",async t=>{
+ const db=new PGlite();t.after(()=>db.close());await db.exec(setup);
+ await db.exec(`ALTER TABLE products ADD COLUMN name text DEFAULT 'Test product',ADD COLUMN sku text DEFAULT 'SKU-1',ADD COLUMN is_active boolean DEFAULT true;`);
+ await db.exec(fs.readFileSync(path.join(__dirname,"../migrations/20261223065956_supplier_purchasing_receipts.sql"),"utf8"));
+ await db.exec("SET ROLE authenticated");
+ await assert.rejects(db.query("SELECT * FROM suppliers"),/permission denied/);
+ await db.exec("RESET ROLE;SET ROLE service_role");
+ const supplier=async(actor=admin)=>(await db.query("SELECT (public.save_bizinsight_supplier($1,NULL,'S1','Test supplier',NULL,NULL,NULL,true)).id AS id",[actor])).rows[0].id;
+ await assert.rejects(supplier(staff),/permission required/);
+ const supplierId=await supplier();
+ const orderKey=randomUUID();
+ const createOrder=(key=orderKey,quantity=5,actor=admin)=>db.query("SELECT public.create_purchase_order($1,$2,$3,$4::jsonb,NULL) AS id",[actor,key,supplierId,JSON.stringify([{product_id:product,quantity,unit_cost:"15.25"}])]);
+ await assert.rejects(createOrder(randomUUID(),5,staff),/permission required/);
+ const po=(await createOrder()).rows[0].id;
+ assert.equal((await createOrder()).rows[0].id,po);
+ await assert.rejects(createOrder(orderKey,3),/key conflict/);
+ const receipt=(id,key,qty,actor=admin)=>db.query("SELECT public.receive_purchase_order($1,$2,$3,$4::jsonb,'DELIVERY') AS id",[actor,key,id,JSON.stringify([{product_id:product,quantity:qty}])]);
+ const firstKey=randomUUID();
+ await assert.rejects(receipt(po,firstKey,1,staff),/permission required/);
+ await assert.rejects(receipt(po,firstKey,6),/exceeds outstanding/);
+ const first=(await receipt(po,firstKey,2)).rows[0].id;
+ assert.equal((await receipt(po,firstKey,2)).rows[0].id,first);
+ await assert.rejects(receipt(po,firstKey,1),/key conflict/);
+ let overview=(await db.query("SELECT public.get_purchasing_workspace($1,0) AS result",[admin])).rows[0].result;
+ assert.equal(overview.orders[0].status,"partially_received");
+ assert.equal(overview.orders[0].items[0].received_quantity,2);
+ assert.equal(overview.orders[0].receipts.length,1);
+ assert.equal((await db.query("SELECT stock_quantity FROM products")).rows[0].stock_quantity,5);
+ const movement=(await db.query("SELECT movement_type,quantity_delta,reference_id,reference_type FROM inventory_movements")).rows[0];
+ assert.deepEqual(movement,{movement_type:"purchase",quantity_delta:2,reference_id:first,reference_type:"purchase_receipt"});
+ const competing=await Promise.allSettled([receipt(po,randomUUID(),3),receipt(po,randomUUID(),3)]);
+ assert.equal(competing.filter(x=>x.status==="fulfilled").length,1);
+ assert.equal(competing.filter(x=>x.status==="rejected").length,1);
+ assert.equal((await db.query("SELECT stock_quantity FROM products")).rows[0].stock_quantity,8);
+ overview=(await db.query("SELECT public.get_purchasing_workspace($1,0) AS result",[admin])).rows[0].result;
+ assert.equal(overview.orders[0].status,"received");
+ await assert.rejects(db.query("SELECT public.cancel_purchase_order($1,$2,'Cancel')",[admin,po]),/Only outstanding/);
+ const second=(await createOrder(randomUUID(),4)).rows[0].id;
+ await receipt(second,randomUUID(),1);
+ await db.query("SELECT public.cancel_purchase_order($1,$2,'Supplier shortage')",[admin,second]);
+ await assert.rejects(receipt(second,randomUUID(),1),/no longer accepts receipts/);
+ assert.equal((await db.query("SELECT stock_quantity FROM products")).rows[0].stock_quantity,9);
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM finance_entries")).rows[0].n,0);
+ await assert.rejects(db.query("DELETE FROM purchase_receipts"),/permission denied/);
+ // Failing the ledger insert must roll back physical stock and purchase receipt.
+ const third=(await createOrder(randomUUID(),2)).rows[0].id;
+ await db.exec("RESET ROLE;ALTER TABLE inventory_movements ADD CHECK(quantity_after<=9) NOT VALID;SET ROLE service_role");
+ await assert.rejects(receipt(third,randomUUID(),1),/check constraint/);
+ assert.equal((await db.query("SELECT stock_quantity FROM products")).rows[0].stock_quantity,9);
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM purchase_receipts WHERE order_id=$1",[third])).rows[0].n,0);
+ await db.query("SELECT public.save_bizinsight_supplier($1,$2,NULL,'Test supplier',NULL,NULL,NULL,false)",[admin,supplierId]);
+ await assert.rejects(createOrder(randomUUID()),/Active supplier required/);
+});
+test("purchase API rejects invalid item data before RPC",async()=>{
+ for(const items of [[{product_id:5,quantity:1,unit_cost:"5"}],[{product_id:product,quantity:1.5,unit_cost:"5"}],[{product_id:product,quantity:1,unit_cost:"5.001"}]]){
+  let code=200;const res={status:n=>{code=n;return res;},json:()=>res};
+  await create({get:()=>randomUUID(),body:{supplier_id:randomUUID(),items}},res);assert.equal(code,400);
+ }
+});

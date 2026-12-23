@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BizInsight | Purchasing</title><link rel="stylesheet" href="inventory.css">
+<style>
+.purchasing{max-width:1260px;margin:auto;color:#17243b}.purchasing h1{font-size:30px;margin-bottom:8px}.purchasing p{color:#52647e;line-height:1.5;margin-bottom:12px}
+.purchasing .panel{background:white;border:1px solid #dce5f2;border-radius:14px;padding:20px;margin:16px 0}.purchasing h2{font-size:20px;margin-bottom:12px}.purchasing h3{font-size:17px;margin-bottom:10px}
+.purchasing .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;align-items:end;margin:12px 0}.purchasing label{display:grid;gap:6px;font-size:14px;font-weight:600}
+.purchasing input,.purchasing select{width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font:inherit;background:white}.purchasing button{border:0;border-radius:8px;padding:10px 13px;background:#155bc2;color:white;font-weight:600;cursor:pointer}.purchasing button:disabled{opacity:.5;cursor:not-allowed}.purchasing .secondary{background:#eaf1fc;color:#234c7a}
+.purchasing .scroll{overflow-x:auto}.purchasing table{width:100%;min-width:580px;border-collapse:collapse}.purchasing td,.purchasing th{padding:10px 8px;text-align:left;border-bottom:1px solid #e2e8f0;font-size:14px;overflow-wrap:anywhere}.purchasing th{background:#f7f9fc}.purchasing .order{border:1px solid #dce5f2;border-radius:10px;padding:14px;margin:14px 0}.purchasing [hidden]{display:none!important}.purchasing .paging{display:flex;justify-content:space-between;align-items:center}.purchasing .status{min-height:24px}.purchasing details{margin:14px 0}.purchasing summary{cursor:pointer;color:#234c7a;font-weight:bold}
+@media(max-width:800px){body{padding:0}.sidebar{position:static;width:100%;height:auto;flex-direction:row;overflow-x:auto;align-items:center;padding:8px}.sidebar h2{font-size:20px;margin:0 12px}.sidebar a{white-space:nowrap;padding:8px;margin:0;font-size:13px}.main-content{margin:0;width:100%;padding:14px}.purchasing .panel{padding:14px}}
+</style></head><body>
+<nav class="sidebar" aria-label="Main navigation"><h2>BizInsight</h2><a href="dashboard.html">Dashboard</a><a href="inventory.html">Inventory</a><a href="orders.html">Sales & Orders</a><a href="purchasing.html" class="active">Purchasing</a><a href="finance.html">Finance</a><a href="profile.html">Profile</a><a class="lout" href="index.html" id="logout">Logout</a></nav>
+<main class="main-content"><div class="purchasing">
+<h1>Suppliers & Purchasing</h1><p>Manage suppliers, purchase orders and physical inventory receipts. Receiving stock does not record a supplier payment.</p>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+<section class="panel" id="supplierPanel" hidden><h2>Supplier directory</h2>
+<form id="supplierForm" hidden><h3 id="supplierHeading">Add supplier</h3><div class="fields">
+<label>Supplier code<input id="supplierCode" maxlength="60" required></label><label>Name<input id="supplierName" maxlength="150" required></label><label>Email<input id="supplierEmail" type="email" maxlength="254"></label><label>Phone<input id="supplierPhone" maxlength="40"></label><label>Address<input id="supplierAddress" maxlength="500"></label><label>Status<select id="supplierActive"><option value="true">Active</option><option value="false">Archived</option></select></label>
+</div><button type="submit" id="saveSupplier">Save supplier</button> <button type="button" class="secondary" id="resetSupplier">New supplier</button></form>
+<div class="scroll"><table><thead><tr><th>Code</th><th>Name</th><th>Contact</th><th>Status</th><th>Action</th></tr></thead><tbody id="suppliers"></tbody></table></div></section>
+<section class="panel" id="createPanel" hidden><h2>Create purchase order</h2><form id="orderForm">
+<div class="fields"><label>Supplier<select id="supplier" required></select></label><label>Notes<input id="notes" maxlength="500"></label></div><div id="itemRows"></div>
+<button type="button" class="secondary" id="addItem">Add product</button> <button type="submit" id="create">Create purchase order</button>
+</form></section>
+<section class="panel" id="ordersPanel" hidden><h2>Purchase orders</h2><div id="orders"></div><div class="paging"><button id="prev" class="secondary">Previous</button><span id="page">—</span><button id="next" class="secondary">Next</button></div></section>
+</div></main><script src="purchasing.js"></script><script src="permissions.js" defer></script></body></html>

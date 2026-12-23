@@ -1,0 +1,12 @@
+const router=require("express").Router();
+const protect=require("../middleware/authMiddleware");
+const {requirePermission}=protect;
+const c=require("../controllers/purchasingController");
+router.use(protect);
+router.get("/",requirePermission("purchasing.view"),c.workspace);
+router.post("/suppliers",requirePermission("suppliers.manage"),c.supplier);
+router.put("/suppliers/:id",requirePermission("suppliers.manage"),c.supplier);
+router.post("/orders",requirePermission("purchasing.create"),c.create);
+router.post("/orders/:id/receive",requirePermission("purchasing.receive"),c.receive);
+router.post("/orders/:id/cancel",requirePermission("purchasing.cancel"),c.cancel);
+module.exports=router;

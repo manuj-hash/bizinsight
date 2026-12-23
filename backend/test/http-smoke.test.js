@@ -27,10 +27,13 @@ test("Express serves the login and permissions script, and rejects unauthenticat
     const paymentsPage = await fetch(url + "/payments.html");
     assert.equal(paymentsPage.status, 200);
     assert.match(await paymentsPage.text(), /Order payments/);
+    const purchasingPage = await fetch(url + "/purchasing.html");
+    assert.equal(purchasingPage.status, 200);
+    assert.match(await purchasingPage.text(), /Suppliers & Purchasing/);
     const health = await fetch(url + "/api/status");
     assert.equal(health.status, 200);
     assert.match((await health.json()).message, /not been checked/);
-    for (const route of ["/auth/me","/products","/orders","/customers","/analytics","/inventory/movements","/staff","/users/me","/permissions/me","/communication/messages","/finance","/payments"]) {
+    for (const route of ["/auth/me","/products","/orders","/customers","/analytics","/inventory/movements","/staff","/users/me","/permissions/me","/communication/messages","/finance","/payments","/purchasing"]) {
         const response = await fetch(url + "/api" + route);
         assert.equal(response.status, 401, route);
         await response.text();
