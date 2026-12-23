@@ -19,9 +19,12 @@ const invoice=(req,res)=>{const {receipt_id,reference,invoice_date,amount}=req.b
 const credit=(req,res)=>{const {reference,reason,amount,items}=req.body||{},key=req.get("Idempotency-Key");
  if(!uuid(key)||!uuid(req.params.id)||!str(reference,120)||!str(reason,250)||!money(amount)||!Array.isArray(items)||!items.length||items.length>100||items.some(i=>!i||!uuid(i.product_id)||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>2147483647)||new Set(items.map(i=>i.product_id.toLowerCase())).size!==items.length)return bad(res);
  return rpc(req,res,"record_supplier_return",{p_key:key,p_invoice:req.params.id,p_ref:reference.trim(),p_reason:reason.trim(),p_amount:amount,p_items:items.map(({product_id,quantity})=>({product_id,quantity}))},201);};
+const unbilledReturn=(req,res)=>{const {reference,reason,items}=req.body||{},key=req.get("Idempotency-Key");
+ if(!uuid(key)||!uuid(req.params.id)||!str(reference,120)||!str(reason,250)||!Array.isArray(items)||!items.length||items.length>100||items.some(i=>!i||!uuid(i.product_id)||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>2147483647)||new Set(items.map(i=>i.product_id.toLowerCase())).size!==items.length)return bad(res);
+ return rpc(req,res,"record_supplier_unbilled_return",{p_key:key,p_receipt:req.params.id,p_ref:reference.trim(),p_reason:reason.trim(),p_items:items.map(({product_id,quantity})=>({product_id,quantity}))},201);};
 function cash(kind){return (req,res)=>{const {amount,method,reference="",entry_date,original_id=null}=req.body||{},key=req.get("Idempotency-Key");
  if(!uuid(key)||!uuid(req.params.id)||!money(amount)||Number(amount)<=0||!date(entry_date)||!["cash","upi","bank_transfer","card","other"].includes(method)||!str(reference,120,method!=="cash")||(kind==="payment"?original_id!==null:!uuid(original_id)))return bad(res);
  return rpc(req,res,"record_supplier_cash",{p_key:key,p_invoice:req.params.id,p_kind:kind,p_amount:amount,p_method:method,p_ref:reference.trim()||null,p_date:entry_date,p_original:original_id},201);};}
 const voidCash=(req,res)=>uuid(req.params.id)&&str(req.body?.reason,250)?rpc(req,res,"void_supplier_cash",{p_id:req.params.id,p_reason:req.body.reason.trim()}):bad(res);
 const report=(req,res)=>{const {start,end}=req.query;return date(start)&&date(end)&&start<=end&&Date.parse(end)-Date.parse(start)<=366*86400000?rpc(req,res,"supplier_accounting_report",{p_start:start,p_end:end}):bad(res);};
-module.exports={workspace,invoice,credit,payment:cash("payment"),refund:cash("refund"),voidCash,report};
+module.exports={workspace,invoice,credit,unbilledReturn,payment:cash("payment"),refund:cash("refund"),voidCash,report};

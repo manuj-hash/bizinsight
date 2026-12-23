@@ -52,3 +52,20 @@ test("all repository migrations upgrade a populated isolated baseline; actual RL
  assert.equal(result.total,0);
  assert.equal(await count("SELECT count(*) n FROM customers WHERE id=$1",[customer]),1);
 });
+
+test("disposable CLI staging accepts commented invitation template and rejects linked project",t=>{
+ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),{spawnSync}=require("node:child_process");
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"bizinsight-stage-prep-"));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const supabase=path.join(root,"supabase");fs.mkdirSync(supabase);
+ fs.writeFileSync(path.join(supabase,"config.toml"),'[auth]\nsite_url = "http://127.0.0.1:3000"\nadditional_redirect_urls = []\n# [auth.email.template.invite]\n# subject = "Example"\n');
+ const script=path.resolve(__dirname,"../../scripts/prepare-local-staging.js");
+ const output=spawnSync(process.execPath,[script,root],{encoding:"utf8"});
+ assert.equal(output.status,0,output.stderr);
+ const config=fs.readFileSync(path.join(supabase,"config.toml"),"utf8");
+ assert.equal((config.match(/^\[auth\.email\.template\.invite\]$/gm)||[]).length,1);
+ assert.match(config,/site_url = "http:\/\/127\.0\.0\.1:3200"/);
+ assert.ok(fs.readFileSync(path.join(supabase,"templates/invite.html"),"utf8").includes("{{ .TokenHash }}"));
+ fs.mkdirSync(path.join(supabase,".temp"));fs.writeFileSync(path.join(supabase,".temp/project-ref"),"fake-linked-ref");
+ const rejected=spawnSync(process.execPath,[script,root],{encoding:"utf8"});
+ assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/Refusing a linked/);
+});

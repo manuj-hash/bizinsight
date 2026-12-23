@@ -59,6 +59,20 @@ test("native PostgreSQL independent sessions contend on payment request and orde
  assert.equal(await service("SELECT count(*) FROM supplier_cash"),"2");
  assert.equal(await service("SELECT outstanding FROM private.supplier_balance('"+invoice+"')"),"0.00");
 
+ // A pre-invoice return and full-value invoice cannot both commit. Both
+ // operations serialize on the purchase order row even with independent keys.
+ const po2=await service(`SELECT public.create_purchase_order('${admin}','${randomUUID()}','${supplier}','[{"product_id":"${product}","quantity":10,"unit_cost":10}]',NULL);`);
+ const receipt2=await service(`SELECT public.receive_purchase_order('${admin}','${randomUUID()}','${po2}','[{"product_id":"${product}","quantity":10}]',NULL);`);
+ const preReturn=(key,ref,quantity)=>`SELECT public.record_supplier_unbilled_return('${admin}','${key}','${receipt2}','${ref}','Damaged','[{"product_id":"${product}","quantity":${quantity}}]');`;
+ const preKey=randomUUID();
+ const retRace=await Promise.allSettled([service("BEGIN;"+preReturn(preKey,"PRE-NATIVE",2)+"SELECT pg_sleep(1);COMMIT;"),service(`SELECT public.record_supplier_invoice('${admin}','${randomUUID()}','${receipt2}','INV-RACE','2020-01-01',100);`)]);
+ assert.equal(retRace.filter(x=>x.status==="fulfilled").length,1);
+ assert.match(retRace.find(x=>x.status==="rejected").reason.stderr,/Invoice already recorded|must match/);
+ const returnCount=Number(await service(`SELECT count(*) FROM supplier_unbilled_returns WHERE receipt_id='${receipt2}'`));
+ const invoiceCount=Number(await service(`SELECT count(*) FROM supplier_invoices WHERE receipt_id='${receipt2}'`));
+ assert.equal(returnCount+invoiceCount,1);
+ assert.equal(Number(await service(`SELECT private.receipt_net_value('${receipt2}')`)),100-returnCount*20);
+
  // Verify the complete schema on the same native server in a separate empty database.
  // Roles are cluster-wide, so omit their three CREATE ROLE statements here.
  const full=require("../test-support/stagingFixture");

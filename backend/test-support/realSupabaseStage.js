@@ -98,8 +98,12 @@ async function signin(page,email){
   await api("/returns/"+order.id,{method:"POST",body:{items:[{product_id:product.id,quantity:1,restock:true}],reason:"Staging customer return"},expect:201});
   await api("/payments/"+order.id+"/"+payment.id+"/refund",{method:"POST",body:{amount:"50",method:"cash",payment_date:today,reason:"Staging refund"},expect:201});
   const supplier=await api("/purchasing/suppliers",{method:"POST",body:{code:"STAGE-SUP",name:"Staging supplier"},expect:201});
-  const po=await api("/purchasing/orders",{method:"POST",body:{supplier_id:supplier.id,items:[{product_id:product.id,quantity:3,unit_cost:"20"}]},expect:201});
-  const receipt=await api("/purchasing/orders/"+po+"/receive",{method:"POST",body:{items:[{product_id:product.id,quantity:3}]},expect:201});
+  const po=await api("/purchasing/orders",{method:"POST",body:{supplier_id:supplier.id,items:[{product_id:product.id,quantity:4,unit_cost:"20"}]},expect:201});
+  const receipt=await api("/purchasing/orders/"+po+"/receive",{method:"POST",body:{items:[{product_id:product.id,quantity:4}]},expect:201});
+  const preBody={reference:"STAGE-PRE",reason:"Staging unbilled return",items:[{product_id:product.id,quantity:1}]},preRoute="/supplier-finance/receipts/"+receipt+"/returns",preKey=randomUUID();
+  await api(preRoute,{method:"POST",body:preBody,token:staffToken,expect:403});
+  const pre=await api(preRoute,{method:"POST",body:preBody,key:preKey,expect:201});
+  assert.equal(await api(preRoute,{method:"POST",body:preBody,key:preKey,expect:201}),pre);
   const invoice=await api("/supplier-finance/invoices",{method:"POST",body:{receipt_id:receipt,reference:"STAGE-INV",invoice_date:today,amount:"60"},expect:201});
   const supplierPayment=await api("/supplier-finance/invoices/"+invoice+"/payments",{method:"POST",body:{amount:"60",method:"cash",entry_date:today},expect:201});
   await api("/supplier-finance/invoices/"+invoice+"/returns",{method:"POST",body:{reference:"STAGE-CN",reason:"Staging supplier return",amount:"20",items:[{product_id:product.id,quantity:1}]},expect:201});

@@ -41,7 +41,7 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
   const {rows}=await db.query("SELECT u.permission_code,jsonb_build_object('code',c.code) AS permission_catalog FROM user_permissions u JOIN permission_catalog c ON c.code=u.permission_code WHERE user_id=$1 AND u.is_active AND c.is_active",[id]);
   res.json(rows);
  });
- const allowed=new Set(["record_order_payment","list_order_payment_balances","get_order_payment_history","save_bizinsight_supplier","create_purchase_order","receive_purchase_order","get_purchasing_workspace","record_order_return","get_sales_returns","finance_reconciliation","supplier_finance_workspace","record_supplier_invoice","record_supplier_cash","record_supplier_return","void_supplier_cash","supplier_accounting_report"]);
+ const allowed=new Set(["record_order_payment","list_order_payment_balances","get_order_payment_history","save_bizinsight_supplier","create_purchase_order","receive_purchase_order","get_purchasing_workspace","record_order_return","get_sales_returns","finance_reconciliation","supplier_finance_workspace","record_supplier_invoice","record_supplier_unbilled_return","record_supplier_cash","record_supplier_return","void_supplier_cash","supplier_accounting_report"]);
  stub.post("/rest/v1/rpc/:name",async(req,res)=>{
   if(req.get("apikey")!=="fixture-service-key"||!allowed.has(req.params.name)||!Object.keys(req.body).every(k=>/^p_[a-z_]+$/.test(k)))return res.status(403).json({});
   try{const keys=Object.keys(req.body);const args=keys.map((k,n)=>k+"=>$"+(n+1)).join(",");
@@ -72,15 +72,20 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
  assert.equal((await request("/payments/"+order2)).body.order.payment_status,"refunded");
  const sup=await request("/purchasing/suppliers","POST",{code:"HTTP-SUP",name:"Fixture supplier"});
  assert.equal(sup.code,201,JSON.stringify(sup.body));
- const po=await request("/purchasing/orders","POST",{supplier_id:sup.body.id,items:[{product_id:product,quantity:2,unit_cost:"12"}]});
+ const po=await request("/purchasing/orders","POST",{supplier_id:sup.body.id,items:[{product_id:product,quantity:3,unit_cost:"12"}]});
  assert.equal(po.code,201,JSON.stringify(po.body));
- const receipt=await request("/purchasing/orders/"+po.body+"/receive","POST",{items:[{product_id:product,quantity:2}]});
+ const receipt=await request("/purchasing/orders/"+po.body+"/receive","POST",{items:[{product_id:product,quantity:3}]});
  assert.equal(receipt.code,201,JSON.stringify(receipt.body));
  assert.equal((await request("/purchasing")).body.orders[0].status,"received");
  assert.equal((await request("/finance/reconciliation?start=2020-01-01&end=2020-01-31","GET",null,"staff-fixture")).code,403);
  const summary=await request("/finance/reconciliation?start=2020-01-01&end=2020-01-31");
  assert.equal(summary.code,200,JSON.stringify(summary.body));assert.equal(Number(summary.body.net_cash),0);
  assert.equal((await request("/supplier-finance","GET",null,"staff-fixture")).code,403);
+ const preBody={reference:"PRE-HTTP",reason:"Damaged on receipt",items:[{product_id:product,quantity:1}]},preRoute="/supplier-finance/receipts/"+receipt.body+"/returns",preKey=randomUUID();
+ assert.equal((await request(preRoute,"POST",preBody,"staff-fixture")).code,403);
+ const pre=await request(preRoute,"POST",preBody,"admin-fixture",preKey);assert.equal(pre.code,201,JSON.stringify(pre.body));
+ assert.equal((await request(preRoute,"POST",preBody,"admin-fixture",preKey)).body,pre.body);
+ assert.equal(Number((await request("/supplier-finance")).body.receipts[0].expected_amount),24);
  const invoiceBody={receipt_id:receipt.body,reference:"INV-HTTP",invoice_date:"2020-01-01",amount:"24"};
  assert.equal((await request("/supplier-finance/invoices","POST",invoiceBody,"staff-fixture")).code,403);
  const invoice=await request("/supplier-finance/invoices","POST",invoiceBody);

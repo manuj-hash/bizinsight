@@ -5,6 +5,7 @@ const c=require("../controllers/supplierFinanceController");
 router.use(protect);
 router.get("/",requirePermission("supplier_finance.view"),c.workspace);
 router.get("/report",requirePermission("finance.reconcile"),c.report);
+router.post("/receipts/:id/returns",requirePermission("supplier_finance.return"),c.unbilledReturn);
 router.post("/invoices",requirePermission("supplier_finance.invoice"),c.invoice);
 router.post("/invoices/:id/returns",requirePermission("supplier_finance.return"),c.credit);
 router.post("/invoices/:id/payments",requirePermission("supplier_finance.pay"),c.payment);

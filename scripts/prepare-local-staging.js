@@ -20,7 +20,7 @@ let text=fs.readFileSync(config,"utf8");
 text=text.replace(/^site_url\s*=.*$/m,'site_url = "http://127.0.0.1:3200"').replace(/^additional_redirect_urls\s*=.*$/m,'additional_redirect_urls = ["http://127.0.0.1:3200/signup.html"]');
 assert.match(text,/site_url = "http:\/\/127\.0\.0\.1:3200"/);
 assert.match(text,/additional_redirect_urls = \["http:\/\/127\.0\.0\.1:3200\/signup.html"\]/);
-assert.ok(!text.includes("[auth.email.template.invite]"),"Unexpected existing custom template");
+assert.ok(!/^\s*\[auth\.email\.template\.invite\]\s*$/m.test(text),"Unexpected existing custom template");
 text+='\n[auth.email.template.invite]\nsubject = "BizInsight staging invitation"\ncontent_path = "./supabase/templates/invite.html"\n';
 fs.writeFileSync(config,text);
 fs.mkdirSync(path.join(supabase,"templates"),{recursive:true});
