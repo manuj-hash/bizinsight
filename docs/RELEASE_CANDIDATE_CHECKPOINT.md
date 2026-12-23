@@ -22,3 +22,16 @@ Local branch: `hardening/release-candidate`. No merge, push, production schema c
 - Direct Data API column-level visibility (cost and customer PII), permission grant/audit transactional consistency, order idempotency, opening-stock atomicity and payment/finance/supplier workflows remain open.
 - Existing source includes reports, staff, customer, communications and analytics modules, but authenticated workflows have not been verified in this pass.
 - Deployment requires owner approval, validated environment secrets, database backups and rollback plan. Do not use main baseline for deployment.
+
+## Live reconciliation and transaction pass — 2026-12-23
+Read-only verified against project `xyhqqrttbgbwskwdydjw`: 20 public tables (all RLS enabled), 2 private identity tables (RLS disabled but no anon/authenticated table grants), 14 migration ledger entries. The broad legacy product read policy is already absent. Core write RPCs exist with service-role-only execute privileges. Existing counts: 3 Auth users/profiles, 2 products, 1 order and line item, 1 movement, 1 department, 31 permissions. Zero stock-ledger or order-total mismatches; roles: 2 Admin, 1 Staff, no Manager. Supabase advisor warns leaked-password protection disabled; 11 server-only tables intentionally have no RLS policy, with direct client grants revoked.
+
+Candidate migration `20261223061117_atomic_opening_stock_and_order_idempotency.sql`:
+- Enable RLS on private identity tables (service-role bypass, existing grants preserved).
+- New private order request key registry retains only actor, UUID, HMAC of request, order ID, timestamp. FK preserves request history; no deletes.
+- New service-only invoker functions atomically create a product with its opening ledger entry, and serialize same-actor/order-key requests so only one order commits. Conflict with a changed request hash rejected.
+- Frontend retains order key + request hash in sessionStorage for retries (not raw contact details). Requires secure context (HTTPS or localhost); closing session loses pending key, so user should check order list before a new submission.
+- Backend requires Idempotency-Key UUID for all order creation; older clients must update. New controllers need matching migration before rollout and fail closed if RPC missing. Stable CUSTOMER_IDENTITY_SECRET required.
+- PGlite pinned as dev-only dependency: run actual PostgreSQL PL/pgSQL functions and triggers from legacy migrations and new migration against an isolated fixture; tests verify opening ledger, same-key replay, changed-hash conflict, insufficient-stock rollback, simulated opening ledger failure rollback, client execute denial. Not a full Supabase environment, and concurrent multi-connection and real authenticated browser tests remain outstanding.
+
+Do NOT blindly replay numbered migrations or apply candidate to production. Confirm backup/recovery plan and explicit approval. Existing live app remains unchanged. Candidate migration requires prior 001-009 equivalents (confirmed ledger entries, not byte-for-byte migration equivalence). Direct authenticated read permissions still allow broader cost/customer columns than narrow Express projections; a review of the authorized reporting/inventory/customer contract and safe column-level access design remains required before production release.

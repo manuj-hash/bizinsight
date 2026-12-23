@@ -46,12 +46,16 @@ const createOrder = async (req, res) => {
             tax_amount = 0, discount_amount = 0, status = "pending"
         } = req.body;
 
+        const requestKey = req.get("Idempotency-Key");
+        if (typeof requestKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestKey)) {
+            return res.status(400).json({ message: "A valid Idempotency-Key UUID is required." });
+        }
         if (!Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ message: "At least one order item is required" });
         }
         const seen = new Set();
         for (const item of items) {
-            if (!item.product_id || !Number.isInteger(Number(item.quantity)) || Number(item.quantity) <= 0) {
+            if (!item || typeof item.product_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.product_id) || !Number.isInteger(Number(item.quantity)) || Number(item.quantity) <= 0 || Number(item.quantity) > 2147483647) {
                 return res.status(400).json({ message: "Each item requires a product and positive integer quantity" });
             }
             if (seen.has(item.product_id)) return res.status(400).json({ message: "Duplicate products are not allowed" });
@@ -113,19 +117,34 @@ const createOrder = async (req, res) => {
             p_customer_address: details.address || null
         };
 
-        const { data: orderId, error: rpcError } = await getAdminClient().rpc("create_bizinsight_order", rpcArgs);
+        // Hash the submitted (not lookup-enriched) request to preserve safe retries
+        // even if a recognized customer's profile changes before the retry.
+        const secret = process.env.CUSTOMER_IDENTITY_SECRET;
+        if (!secret) return res.status(503).json({ message: "Order identity configuration is missing." });
+        const normalizedRequest = {
+            customer_id: req.profile.role === "staff" ? null : customer_id,
+            customer_name: String(customer_name || "").trim(),
+            customer_email: String(customer_email || "").trim().toLowerCase(),
+            customer_phone: String(customer_phone || "").trim(),
+            customer_address: String(customer_address || "").trim(),
+            items: rpcArgs.p_items.slice().sort((a,b) => a.product_id.localeCompare(b.product_id)),
+            tax, discount, status
+        };
+        const requestHash = crypto.createHmac("sha256", secret).update(JSON.stringify(normalizedRequest)).digest("hex");
+        const { data: orderId, error: rpcError } = await getAdminClient().rpc("create_bizinsight_order_once", {
+            ...rpcArgs, p_request_key: requestKey, p_request_hash: requestHash
+        });
         if (rpcError) {
+            if (rpcError.code === "23505" && rpcError.message.includes("request key")) return res.status(409).json({ message: "This order request key conflicts with an earlier submission." });
             if (rpcError.code === "PGRST202") {
-                return res.status(409).json({
-                    message: "The approved department/customer migration is not installed yet. Apply migrations 002 and 003 after review."
-                });
+                return res.status(503).json({ message: "Order retry-safety migration is not installed. No order was created." });
             }
             throw rpcError;
         }
 
         const { data: completeOrder, error: fetchError } = await getAdminClient()
             .from("orders").select(ORDER_SELECT).eq("id", orderId).single();
-        if (fetchError) throw fetchError;
+        if (fetchError) return res.status(202).json({ message: "Order saved. Refresh the order list to retrieve details.", order: { id: orderId } });
 
         return res.status(201).json({
             message: "Order created. Customer details are retained only if the configured qualification threshold is met.",

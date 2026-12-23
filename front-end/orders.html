@@ -206,6 +206,13 @@ async function changeStatus(order,status){
     }catch(error){showMessage(error.message,true);}
 }
 
+const pendingOrderStorage = "bizinsight_pending_order_" + (currentUser.id || "session");
+let pendingOrder = null;
+try { pendingOrder = JSON.parse(sessionStorage.getItem(pendingOrderStorage) || "null"); } catch (_) {}
+async function orderBodyDigest(body) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,"0")).join("");
+}
 document.getElementById("orderForm").addEventListener("submit",async event=>{
     event.preventDefault();
     const rows=[...document.querySelectorAll(".order-item-row")];
@@ -223,14 +230,25 @@ document.getElementById("orderForm").addEventListener("submit",async event=>{
     }
     const button=document.getElementById("createOrderButton");button.disabled=true;
     try{
-        const result=await api("/orders",{method:"POST",body:JSON.stringify({
+        const body=JSON.stringify({
             customer_id:document.getElementById("customerSelect").value||null,
             customer_name:document.getElementById("customerName").value.trim(),
             customer_email:document.getElementById("customerEmail").value.trim(),
             customer_phone:document.getElementById("customerPhone").value.trim(),
             customer_address:document.getElementById("customerAddress").value.trim(),
             items,tax_amount:tax,discount_amount:discount,status:"pending"
-        })});
+        });
+        const digest = await orderBodyDigest(body);
+        if (pendingOrder && pendingOrder.digest !== digest) {
+            if (!confirm("The previous order submission may have succeeded. Check the order list before submitting changed details. Continue with a new order?")) return;
+            pendingOrder = null;
+        }
+        if (!pendingOrder) pendingOrder = { digest, key: crypto.randomUUID() };
+        // Keep only the request digest and key, not customer contact information.
+        sessionStorage.setItem(pendingOrderStorage, JSON.stringify(pendingOrder));
+        const result=await api("/orders",{method:"POST",headers:{"Idempotency-Key":pendingOrder.key},body});
+        pendingOrder = null;
+        sessionStorage.removeItem(pendingOrderStorage);
         showMessage(result.message||"Order created successfully.");
         document.getElementById("orderForm").reset();
         document.getElementById("itemRows").replaceChildren();

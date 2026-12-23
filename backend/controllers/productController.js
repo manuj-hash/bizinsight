@@ -63,53 +63,18 @@ const addProduct = async (req, res) => {
             });
         }
 
-        // Create with zero stock. Opening stock is added through the audited RPC.
-        const { data: product, error } = await getAdminClient()
-            .from("products")
-            .insert([{
-                sku: sku.trim(),
-                name: name.trim(),
-                description: description || null,
-                category: category || null,
-                price: sellingPrice,
-                cost_price: costPrice,
-                reorder_level: reorderLevel
-            }])
-            .select()
-            .single();
-
-        if (error) throw error;
-
-        if (initialStock > 0) {
-            const { error: movementError } = await getAdminClient().rpc(
-                "record_bizinsight_stock_movement",
-                {
-                    p_product_id: product.id,
-                    p_quantity_delta: initialStock,
-                    p_reason: "Opening stock when product was created",
-                    p_created_by: req.user.id
-                }
-            );
-
-            if (movementError) {
-                console.error("Opening stock movement failed:", movementError.message);
-                return res.status(202).json({
-                    message: "Product created with zero stock. Opening stock could not be recorded; use the stock movement action.",
-                    product
-                });
-            }
-        }
-
-        const { data: savedProduct } = await getAdminClient()
-            .from("products")
-            .select("*")
-            .eq("id", product.id)
-            .single();
-
-        return res.status(201).json({
-            message: "Product added successfully",
-            product: savedProduct || product
+        // Product and opening ledger entry commit together in the database.
+        const { data: product, error } = await getAdminClient().rpc("create_bizinsight_product_atomic", {
+            p_actor_id: req.user.id, p_sku: sku.trim(), p_name: name.trim(),
+            p_description: description || null, p_category: category || null,
+            p_price: sellingPrice, p_cost_price: costPrice,
+            p_opening_stock: initialStock, p_reorder_level: reorderLevel
         });
+        if (error) {
+            if (error.code === "PGRST202") return res.status(503).json({ message: "Atomic product migration is not installed. No product was created." });
+            throw error;
+        }
+        return res.status(201).json({ message: "Product added successfully", product });
     } catch (error) {
         console.error("Add product:", error.message);
         return res.status(400).json({ message: error.message || "Unable to add product" });
