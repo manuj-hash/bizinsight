@@ -167,7 +167,98 @@ async function signin(page,email){
    assert.deepEqual(errors,[],"Browser module "+module);
    console.log("PASS real Supabase browser module "+module);
   }
-  await page.locator("#logout").click();await page.waitForURL("**/index.html");
+  // Exercise mutations through real browser forms, not only API fixtures.
+  async function browserWrite(route,method,trigger,expected=201){
+   const pending=page.waitForResponse(r=>new URL(r.url()).pathname==="/api"+route&&r.request().method()===method);
+   await trigger();const response=await pending;
+   assert.equal(response.status(),expected,method+" "+route+" through browser");
+   return response.json();
+  }
+  async function open(module){await page.goto(base+"/"+module+".html");await page.waitForFunction(()=>window.bizInsightAccess?.role==="admin");await page.waitForLoadState("networkidle");}
+  await open("inventory");
+  await page.locator("#productName").fill("Browser verification item");await page.locator("#productSku").fill("STAGE-BROWSER");
+  await page.locator("#productStock").fill("3");await page.locator("#productPrice").fill("40");await page.locator("#productCost").fill("15");
+  const browserProduct=(await browserWrite("/products","POST",()=>page.locator("#submitBtn").click())).product;
+  await page.locator("#productTableBody").getByText("STAGE-BROWSER",{exact:true}).waitFor();
+  await open("orders");
+  await page.locator(".product-choice").first().selectOption(browserProduct.id);await page.locator(".item-quantity").first().fill("2");
+  await page.locator("#customerName").fill("Synthetic unqualified buyer");await page.locator("#customerEmail").fill("synthetic-buyer@example.invalid");
+  const browserOrder=(await browserWrite("/orders","POST",()=>page.locator("#createOrderButton").click())).order;
+  const buyer=await db.from("customers").select("id").eq("name","Synthetic unqualified buyer");
+  assert.ok(!buyer.error&&buyer.data.length===0,"Unqualified buyer was unexpectedly persisted as a customer");
+  const orderRow=page.locator("#ordersBody tr").filter({hasText:browserOrder.order_number});await orderRow.waitFor();
+  await browserWrite("/orders/"+browserOrder.id,"PUT",()=>orderRow.getByRole("button",{name:"Complete",exact:true}).click(),200);
+  await orderRow.getByText("completed",{exact:true}).waitFor();
+  await page.goto(base+"/payments.html?order="+browserOrder.id);await page.locator("#paymentForm").waitFor({state:"visible"});
+  await page.locator("#amount").fill("30");
+  await browserWrite("/payments/"+browserOrder.id,"POST",()=>page.locator("#savePayment").click());
+  await page.locator("#orderTitle").filter({hasText:/partially paid/i}).waitFor();
+  await page.locator("#amount").fill("50");
+  const browserPayment=await browserWrite("/payments/"+browserOrder.id,"POST",()=>page.locator("#savePayment").click());
+  await page.locator("#paymentForm").waitFor({state:"hidden"});
+  assert.equal((await api("/payments/"+browserOrder.id)).order.payment_status,"paid");
+  await page.goto(base+"/returns.html?order="+browserOrder.id);await page.locator("#items .qty").first().fill("1");
+  await page.locator("#items .condition").first().selectOption("true");await page.locator("#reason").fill("Synthetic browser saleable return");
+  await browserWrite("/returns/"+browserOrder.id,"POST",()=>page.locator("#record").click());
+  await page.getByText("Synthetic browser saleable return",{exact:false}).waitFor();
+  await page.goto(base+"/payments.html?order="+browserOrder.id);
+  const paidRow=page.locator("#paymentHistory tr").filter({hasText:browserPayment.receipt_number});
+  await paidRow.getByRole("button",{name:"Refund",exact:true}).click();await page.locator("#amount").fill("40");await page.locator("#reason").fill("Synthetic browser refund");
+  await browserWrite("/payments/"+browserOrder.id+"/"+browserPayment.id+"/refund","POST",()=>page.locator("#savePayment").click());
+  const balance=(await api("/payments/"+browserOrder.id)).order;
+  assert.equal(Number(balance.refund_due),0);assert.equal(Number(balance.outstanding),0);
+  assert.equal((await api("/products")).find(p=>p.id===browserProduct.id).stock_quantity,2);
+  console.log("PASS real browser product, pending order, completion, partial payments, return and refund forms");
+  // Admin grants only specified rights using Access Control, then exercises
+  // actual departmental messaging and staff-side permission evaluation.
+  const backupInvite=await api("/staff/invite",{method:"POST",body:{email:"backup-"+randomUUID()+"@example.invalid",full_name:"Synthetic backup employee",role:"staff",department_id:department.id},expect:201});
+  await open("access-control");
+  await page.locator("#employee").selectOption(invite.employee.id);
+  for(const permission of ["inventory.view","communication.access","communication.team","communication.issues.access","communication.complaints.submit"]){
+   await page.locator('#permissionList input[value="'+permission+'"]').check();
+  }
+  await page.locator("#savePermissions").click();
+  await page.getByText("Permissions saved successfully.",{exact:true}).waitFor();
+  await open("communication");
+  await page.locator("#teamForm input[name=title]").fill("Synthetic staging team message");
+  await page.locator("#teamDepartment").selectOption(department.id);
+  await page.locator("#teamForm textarea[name=body]").fill("This is an isolated browser transaction test.");
+  await browserWrite("/communication/messages","POST",()=>page.locator("#teamForm button").click());
+  await page.locator("#teamList").getByText("Synthetic staging team message",{exact:true}).waitFor();
+  await page.locator('button[data-tab="responsibility"]').click();
+  await page.locator("#responsibilityDepartment").selectOption(department.id);
+  await page.locator("#primaryCommunicator").selectOption(invite.employee.id);
+  await page.locator("#backupCommunicator").selectOption(backupInvite.employee.id);
+  await page.locator('#responsibilityForm input[name="activate_backup"]').check();
+  const responsibility=await browserWrite("/communication/responsibilities","PUT",()=>page.locator("#responsibilityForm button").click(),200);
+  assert.equal(responsibility.responsibility.active_publisher_user_id,backupInvite.employee.id);
+  // Sign out admin, then verify the newly granted rights from the real staff session.
+  await page.locator("#logoutLink").click();await page.waitForURL("**/index.html");
+  await signin(page,staffEmail);
+  const delegatedToken=await page.evaluate(()=>sessionStorage.getItem("bizinsight_token"));
+  assert.equal((await api("/products",{token:delegatedToken})).find(p=>p.id===browserProduct.id).stock_quantity,2);
+  await api("/finance/accounting?start="+today+"&end="+today,{token:delegatedToken,expect:403});
+  await page.goto(base+"/communication.html");await page.locator("#teamList").getByText("Synthetic staging team message",{exact:true}).waitFor();
+  await page.locator('button[data-tab="issues"]').click();
+  await page.locator("#issueForm input[name=title]").fill("Synthetic browser issue");
+  assert.equal(await page.locator("#issueDepartment").inputValue(),department.id);
+  await page.locator("#issueForm textarea[name=description]").fill("Isolated issue test");
+  await browserWrite("/communication/issues","POST",()=>page.locator("#issueForm button").click());
+  await page.locator("#issueList").getByText("Synthetic browser issue",{exact:true}).waitFor();
+  await page.locator('button[data-tab="complaints"]').click();
+  await page.locator("#complaintTarget").selectOption(backupInvite.employee.id);
+  await page.locator("#complaintForm input[name=category]").fill("Staging test");
+  await page.locator("#complaintForm input[name=subject]").fill("Synthetic complaint");
+  await page.locator("#complaintForm textarea[name=description]").fill("Confidential fixture, not a real complaint.");
+  const complaint=await browserWrite("/communication/complaints","POST",()=>page.locator("#complaintForm button").click());
+  const complaintCard=page.locator("#complaintList article").filter({hasText:"Synthetic complaint"});await complaintCard.waitFor();
+  await api("/communication/complaints/"+complaint.complaint_id+"/responses",{method:"POST",body:{body:"Synthetic private admin response"},expect:201});
+  await complaintCard.getByRole("button",{name:"View private responses"}).click();
+  await complaintCard.getByText("Synthetic private admin response",{exact:false}).waitFor();
+  const notif=await api("/communication/notifications",{token:delegatedToken});
+  assert.ok(notif.some(n=>n.title.includes("Synthetic staging team message")||n.message_id),"Department message notification is missing");
+  console.log("PASS real browser permission grants, staff inventory scope, communication, issues, private complaint response, notifications and responsibility switch");
+  await page.locator("#logoutLink").click();await page.waitForURL("**/index.html");
   console.log("PASS real Supabase browser logout");
  }finally{
   if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve));
