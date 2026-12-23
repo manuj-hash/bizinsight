@@ -3,9 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "description": "BizInsight Business Analytics and Decision Support System",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "install:backend": "npm --prefix backend install",
-    "start": "npm --prefix backend start",
-    "dev": "npm --prefix backend run dev"
+    "start": "node backend/server.js",
+    "dev": "npm --prefix backend run dev",
+    "vercel-build": "node scripts/prepare-vercel-assets.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
   }
 }

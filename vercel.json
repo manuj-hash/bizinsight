@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "regions": [
+    "bom1"
+  ],
+  "buildCommand": "npm run vercel-build",
+  "installCommand": "npm install --no-package-lock && npm --prefix backend install --no-package-lock"
+}
