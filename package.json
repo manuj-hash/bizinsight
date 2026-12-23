@@ -9,7 +9,8 @@
   "scripts": {
     "install:backend": "npm --prefix backend install",
     "start": "node backend/server.js",
-    "dev": "npm --prefix backend run dev"
+    "dev": "npm --prefix backend run dev",
+    "vercel-build": "node scripts/prepare-vercel-assets.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
