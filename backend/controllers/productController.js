@@ -1,15 +1,13 @@
+const { fetchAllRows } = require("../utils/paginatedRows");
 const { getAdminClient } = require("../config/supabase");
 const { hasCostAccess, productColumns, omitCostIfRestricted } = require("../utils/productAccess");
 
 const getProducts = async (req, res) => {
     try {
         const columns = productColumns(req);
-        const { data, error } = await (hasCostAccess(req) ? req.adminDb : req.supabase)
-            .from("products")
-            .select(columns)
-            .order("created_at", { ascending: false });
-        if (error) throw error;
-        return res.status(200).json(data || []);
+        const client = hasCostAccess(req) ? req.adminDb : req.supabase;
+        const data = await fetchAllRows(() => client.from("products").select(columns), "created_at", false);
+        return res.status(200).json(data);
     } catch (error) {
         console.error("Get products:", error.message);
         return res.status(500).json({ message: "Unable to load products" });

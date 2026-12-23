@@ -1,5 +1,5 @@
 const { hasCostAccess } = require("../utils/productAccess");
-const PAGE_SIZE = 1000;
+const { fetchAllRows: fetchPagedRows } = require("../utils/paginatedRows");
 const BUSINESS_TIME_ZONE = process.env.BUSINESS_TIME_ZONE || "Asia/Kolkata";
 
 function monthKey(value) {
@@ -13,26 +13,8 @@ function monthKey(value) {
     return year + "-" + month;
 }
 
-// Supabase REST responses are capped. Fetch in bounded pages rather than
-// silently calculating business metrics from only the first response page.
-async function fetchAllRows(client, table, columns, orderColumn) {
-    const rows = [];
-    let from = 0;
-
-    while (true) {
-        let query = client.from(table).select(columns);
-        if (orderColumn) query = query.order(orderColumn, { ascending: true });
-
-        const { data, error } = await query.range(from, from + PAGE_SIZE - 1);
-        if (error) throw error;
-
-        const page = data || [];
-        rows.push(...page);
-        if (page.length < PAGE_SIZE) break;
-        from += PAGE_SIZE;
-    }
-
-    return rows;
+function fetchAllRows(client, table, columns, orderColumn) {
+    return fetchPagedRows(() => client.from(table).select(columns), orderColumn);
 }
 
 const getDashboardAnalytics = async (req, res) => {

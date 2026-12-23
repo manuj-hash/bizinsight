@@ -1,4 +1,5 @@
 "use strict";
+const { validNewPassword } = require("./passwordPolicy");
 
 function invitationRedirect() {
     const url = new URL(process.env.BIZINSIGHT_PUBLIC_URL || "");
@@ -17,9 +18,8 @@ function createInvitationHandler({ createAnonClient, createUserClient }) {
         res.set("Cache-Control", "no-store");
         const { token_hash, password } = req.body || {};
         if (typeof token_hash !== "string" || !/^[a-zA-Z0-9_-]{32,256}$/.test(token_hash) ||
-            typeof password !== "string" || password.length < 12 ||
-            Buffer.byteLength(password, "utf8") > 72) {
-            return res.status(400).json({ message: "A valid invitation and a password of 12–72 bytes are required." });
+            !validNewPassword(password)) {
+            return res.status(400).json({ message: "A valid invitation and a password of at least 12 characters and no more than 72 UTF-8 bytes are required." });
         }
         let client;
         let verified = false;

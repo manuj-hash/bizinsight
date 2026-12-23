@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BizInsight Analytics</title>
     <link rel="stylesheet" href="analytics.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
 <body>
@@ -35,7 +34,7 @@
         <div class="analytics-cards">
 
             <div class="card">
-                <h3>Current Month Sales</h3>
+                <h3>Current Month Gross Sales</h3>
                 <h2 id="todaySales">Loading...</h2>
             </div>
 
@@ -52,8 +51,7 @@
         </div>
 
         <div class="chart-box">
-            <h2>Sales Overview</h2>
-            <canvas id="salesChart"></canvas>
+            <h2>Gross Completed Sales (by order date)</h2>
             <div id="salesChartFallback" hidden aria-label="Monthly completed sales"></div>
         </div>
 
@@ -65,8 +63,6 @@
 const API_BASE = "/api";
 const ANALYTICS_API = `${API_BASE}/analytics`;
 const SALES_API = `${ANALYTICS_API}/sales`;
-
-let salesChart = null;
 
 function getToken() {
     return sessionStorage.getItem("bizinsight_token");
@@ -129,14 +125,14 @@ async function loadAnalytics() {
         return;
     }
     try {
-        const access = await fetchAPI("/permissions/me");
+        const access = await fetchAPI(`${API_BASE}/permissions/me`);
         const granted = new Set(access.permissions || []);
         if (access.role !== "admin" && !granted.has("analytics.view") && granted.has("inventory.view")) {
-            const inventory = await fetchAPI("/analytics/inventory");
+            const inventory = await fetchAPI(`${ANALYTICS_API}/inventory`);
             document.querySelector(".analytics-cards").innerHTML = `
                 <div class="card"><h3>Total Products</h3><h2>${formatNumber(inventory.totalProducts)}</h2></div>
                 <div class="card"><h3>Low Stock Items</h3><h2>${formatNumber(inventory.lowStockCount)}</h2></div>
-                <div class="card"><h3>Inventory Value</h3><h2>${formatCurrency(inventory.inventoryValue)}</h2></div>`;
+                <div class="card"><h3>Estimated Inventory Cost (product cost)</h3><h2>${formatCurrency(inventory.inventoryValue)}</h2></div>`;
             document.querySelector(".chart-box").hidden = true;
             document.querySelector(".container > p").textContent = "Inventory performance overview";
             showMessage("Inventory analytics loaded.");
@@ -151,10 +147,11 @@ async function loadAnalytics() {
         showMessage("Analytics loaded successfully.");
     } catch (error) {
         showMessage(error.message, true);
-        document.getElementById("todaySales").textContent = "—";
-        document.getElementById("totalOrders").textContent = "—";
-        document.getElementById("growth").textContent = "—";
-        if (salesChart) { salesChart.destroy(); salesChart = null; }
+        for (const id of ["todaySales", "totalOrders", "growth"]) {
+            const metric = document.getElementById(id);
+            if (metric) metric.textContent = "—";
+        }
+        document.getElementById("salesChartFallback").replaceChildren();
     }
 }
 
@@ -176,80 +173,33 @@ function displayMetrics(data) {
 
 // Display monthly sales chart
 function displaySalesChart(monthlyData) {
+    // The built-in chart uses text nodes, no CDN code with access to session tokens.
     const labels = monthlyData.map(item => item.month);
     const values = monthlyData.map(item => Number(item.sales || 0));
-
-    if (salesChart) {
-        salesChart.destroy();
-        salesChart = null;
-    }
-
-    const fallback=document.getElementById("salesChartFallback"),canvas=document.getElementById("salesChart");
-    if(typeof Chart==="undefined"){
-        canvas.hidden=true;fallback.hidden=false;fallback.replaceChildren();
-        const max=Math.max(1,...values.map(v=>Math.abs(v)));
-        labels.forEach((label,i)=>{
-            const row=document.createElement("div");row.className="local-chart-row";
-            const caption=document.createElement("span");caption.textContent=label;
-            const track=document.createElement("div");track.className="local-chart-track";
-            const bar=document.createElement("div");bar.className="local-chart-bar";bar.style.width=(Math.abs(values[i])/max*100)+"%";track.append(bar);
-            const amount=document.createElement("strong");amount.textContent=formatCurrency(values[i]);row.append(caption,track,amount);fallback.append(row);
-        });
-        if(!labels.length)fallback.textContent="No sales recorded for this period.";
-        return;
-    }
-    fallback.hidden=true;canvas.hidden=false;
-    const ctx = canvas;
-
-    salesChart = new Chart(ctx, {
-        type: "bar",
-
-        data: {
-            labels: labels,
-            datasets: [{
-                label: "Completed Sales",
-                data: values,
-                backgroundColor: "#6a11cb",
-                borderRadius: 10
-            }]
-        },
-
-        options: {
-            responsive: true,
-
-            plugins: {
-                legend: {
-                    display: true
-                }
-            },
-
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: {
-                        callback: function(value) {
-                            return "₹" +
-                                Number(value).toLocaleString("en-IN");
-                        }
-                    }
-                }
-            }
-        }
+    const chart = document.getElementById("salesChartFallback");
+    chart.hidden = false;
+    chart.replaceChildren();
+    const max = Math.max(1, ...values.map(v => Math.abs(v)));
+    labels.forEach((label, i) => {
+        const row = document.createElement("div");
+        row.className = "local-chart-row";
+        const caption = document.createElement("span");
+        caption.textContent = label;
+        const track = document.createElement("div");
+        track.className = "local-chart-track";
+        const bar = document.createElement("div");
+        bar.className = "local-chart-bar";
+        bar.style.width = (Math.abs(values[i]) / max * 100) + "%";
+        track.append(bar);
+        const amount = document.createElement("strong");
+        amount.textContent = formatCurrency(values[i]);
+        row.append(caption, track, amount);
+        chart.append(row);
     });
-
-    if (values.length === 0) {
-        showMessage("No completed monthly sales data available.");
-    }
+    if (!labels.length) chart.textContent = "No sales recorded for this period.";
 }
 
-document.addEventListener("DOMContentLoaded", function() {
-    if (typeof Chart === "undefined") {
-        showMessage("Chart.js could not be loaded.", true);
-        return;
-    }
-
-    loadAnalytics();
-});
+document.addEventListener("DOMContentLoaded", loadAnalytics);
 
 </script>
 

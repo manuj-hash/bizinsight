@@ -35,22 +35,22 @@
             <div class="card">
                 <h3>Sales Report</h3>
                 <h2 id="salesValue">Loading...</h2>
-                <p>Total sales from completed orders</p>
-                <button onclick="downloadSalesReport()">Download Report</button>
+                <p>Gross completed orders before returns; not cash receipts</p>
+                <button id="downloadSalesButton" onclick="downloadSalesReport()" disabled>Download Report</button>
             </div>
 
             <div class="card">
                 <h3>Inventory Report</h3>
                 <h2 id="inventoryValue">Loading...</h2>
-                <p>Total Products Available</p>
-                <button onclick="downloadInventoryReport()">Download Report</button>
+                <p>Total product records</p>
+                <button id="downloadInventoryButton" onclick="downloadInventoryReport()" disabled>Download Report</button>
             </div>
 
             <div class="card">
-                <h3>Revenue Report</h3>
+                <h3>Gross Sales Summary</h3>
                 <h2 id="revenueValue">Loading...</h2>
-                <p>Total Revenue Generated</p>
-                <button onclick="downloadRevenueReport()">Download Report</button>
+                <p>Gross completed orders before returns; see Finance for net revenue</p>
+                <button id="downloadRevenueButton" onclick="downloadRevenueReport()" disabled>Download Report</button>
             </div>
 
         </div>
@@ -86,9 +86,10 @@ const PRODUCTS_API = `${API_BASE}/products`;
 const ORDERS_API = `${API_BASE}/orders`;
 const ANALYTICS_API = `${API_BASE}/analytics`;
 
-let products = [];
-let orders = [];
-let analytics = {};
+let products = null;
+let orders = null;
+let analytics = null;
+let loadGeneration = 0;
 
 function getToken() {
     return sessionStorage.getItem("bizinsight_token");
@@ -137,7 +138,7 @@ function extractArray(data, keys) {
         if (Array.isArray(data?.[key])) return data[key];
     }
 
-    return [];
+    return null;
 }
 
 function formatCurrency(value) {
@@ -154,54 +155,40 @@ function formatCurrency(value) {
 }
 
 // Load reports
+function renderReports() {
+    displaySalesReport();
+    displayInventoryReport();
+    displayRevenueReport();
+    displayCategoryReport();
+    document.getElementById("downloadSalesButton").disabled = orders === null;
+    document.getElementById("downloadInventoryButton").disabled = products === null;
+    document.getElementById("downloadRevenueButton").disabled = analytics === null;
+}
+
 async function loadReports() {
+    const generation = ++loadGeneration;
+    // A refresh immediately invalidates previous figures and exports.
+    products = orders = analytics = null;
+    renderReports();
     showMessage("Fetching business reports...");
 
-    try {
-        const results = await Promise.allSettled([
-            fetchAPI(PRODUCTS_API),
-            fetchAPI(ORDERS_API),
-            fetchAPI(ANALYTICS_API)
-        ]);
+    const results = await Promise.allSettled([
+        fetchAPI(PRODUCTS_API),
+        fetchAPI(ORDERS_API),
+        fetchAPI(ANALYTICS_API)
+    ]);
+    if (generation !== loadGeneration) return;
+    products = results[0].status === "fulfilled" ? extractArray(results[0].value, ["products"]) : null;
+    orders = results[1].status === "fulfilled" ? extractArray(results[1].value, ["orders"]) : null;
+    const data = results[2].status === "fulfilled" ? results[2].value : null;
+    analytics = data?.totalSales != null && Number.isFinite(Number(data.totalSales)) ? data : null;
+    renderReports();
 
-        if (results[0].status === "fulfilled") {
-            products = extractArray(results[0].value, ["products"]);
-        } else {
-            products = [];
-        }
-
-        if (results[1].status === "fulfilled") {
-            orders = extractArray(results[1].value, ["orders"]);
-        } else {
-            orders = [];
-        }
-
-        if (results[2].status === "fulfilled") {
-            analytics = results[2].value;
-        } else {
-            analytics = {};
-        }
-
-        displaySalesReport();
-        displayInventoryReport();
-        displayRevenueReport();
-        displayCategoryReport();
-
-        const failed = results.filter(
-            result => result.status === "rejected"
-        );
-
-        if (failed.length > 0) {
-            showMessage(
-                `${failed.length} API request(s) failed. Some reports may be incomplete.`,
-                true
-            );
-        } else {
-            showMessage("Business reports loaded successfully.");
-        }
-
-    } catch (error) {
-        showMessage(error.message, true);
+    const unavailable = [products, orders, analytics].filter(value => value === null).length;
+    if (unavailable) {
+        showMessage(`${unavailable} report source(s) unavailable. Unavailable figures cannot be exported.`, true);
+    } else {
+        showMessage("Business reports loaded successfully.");
     }
 }
 
@@ -211,6 +198,10 @@ function getOrderAmount(order) {
 }
 
 function displaySalesReport() {
+    if (orders === null) {
+        document.getElementById("salesValue").textContent = "—";
+        return;
+    }
     const completedOrders = orders.filter(
         order => order.status === "completed"
     );
@@ -227,12 +218,12 @@ function displaySalesReport() {
 // Inventory report
 function displayInventoryReport() {
     document.getElementById("inventoryValue").textContent =
-        products.length.toLocaleString("en-IN");
+        products === null ? "—" : products.length.toLocaleString("en-IN");
 }
 
 // Revenue report
 function displayRevenueReport() {
-    const revenue = analytics.totalSales;
+    const revenue = analytics?.totalSales;
 
     document.getElementById("revenueValue").textContent =
         revenue !== undefined && revenue !== null
@@ -242,25 +233,26 @@ function displayRevenueReport() {
 
 // Category report
 function displayCategoryReport() {
-    const categoryData = {};
+    const table = document.getElementById("categoryTable");
+    if (products === null) {
+        table.innerHTML = '<tr><td colspan="4">Product data unavailable.</td></tr>';
+        return;
+    }
+    const categoryData = new Map();
 
     products.forEach(product => {
         const category = product.category || "Uncategorized";
         const stock = Number(product.stock_quantity || 0);
 
-        if (!categoryData[category]) {
-            categoryData[category] = {
-                count: 0,
-                stock: 0
-            };
+        if (!categoryData.has(category)) {
+            categoryData.set(category, { count: 0, stock: 0 });
         }
-
-        categoryData[category].count++;
-        categoryData[category].stock += stock;
+        const bucket = categoryData.get(category);
+        bucket.count++;
+        bucket.stock += stock;
     });
 
-    const table = document.getElementById("categoryTable");
-    const categories = Object.entries(categoryData);
+    const categories = [...categoryData.entries()];
 
     if (categories.length === 0) {
         table.innerHTML = `
@@ -310,9 +302,14 @@ function downloadCSV(filename, rows) {
     }
 
     const csv = rows.map(row =>
-        row.map(value =>
-            `"${String(value ?? "").replace(/"/g, '""')}"`
-        ).join(",")
+        row.map(value => {
+            let cell = String(value ?? "");
+            // Quotes alone do not stop spreadsheet formula evaluation.
+            if (typeof value === "string" && (/^[\s\u0000-\u001f]*[=+\-@]/u.test(cell) || /^[\t\r\n]/u.test(cell))) {
+                cell = "'" + cell;
+            }
+            return `"${cell.replace(/"/g, '""')}"`;
+        }).join(",")
     ).join("\n");
 
     const blob = new Blob(
@@ -333,12 +330,13 @@ function downloadCSV(filename, rows) {
 
 // Download sales
 function downloadSalesReport() {
+    if (orders === null) return showMessage("Report source unavailable.", true);
     const completedOrders = orders.filter(
         order => order.status === "completed"
     );
 
     const rows = [
-        ["Order ID", "Amount", "Date", "Status"]
+        ["Order ID", "Gross amount before returns", "Order date", "Status"]
     ];
 
     completedOrders.forEach(order => {
@@ -355,6 +353,7 @@ function downloadSalesReport() {
 
 // Download inventory
 function downloadInventoryReport() {
+    if (products === null) return showMessage("Report source unavailable.", true);
     const rows = [
         ["Product", "SKU", "Category", "Stock", "Price"]
     ];
@@ -365,7 +364,7 @@ function downloadInventoryReport() {
             product.sku || "",
             product.category || "",
             Number(product.stock_quantity || 0),
-            product.price ?? 0
+            Number(product.price ?? 0)
         ]);
     });
 
@@ -374,9 +373,10 @@ function downloadInventoryReport() {
 
 // Download revenue
 function downloadRevenueReport() {
+    if (analytics === null) return showMessage("Report source unavailable.", true);
     const rows = [
         ["Metric", "Value"],
-        ["Total Revenue", analytics.totalSales ?? 0]
+        ["Gross completed order sales before returns", Number(analytics.totalSales)]
     ];
 
     downloadCSV("BizInsight_Revenue_Report.csv", rows);

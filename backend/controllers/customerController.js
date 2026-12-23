@@ -1,3 +1,4 @@
+const { fetchAllRows } = require("../utils/paginatedRows");
 const { getAdminClient } = require("../config/supabase");
 
 function customerColumns(req) {
@@ -11,14 +12,10 @@ function customerColumns(req) {
 const getCustomers = async (req, res) => {
     try {
         const columns = customerColumns(req);
-        const { data, error } = await getAdminClient()
-            .from("customers")
-            .select(columns)
-            .eq("is_valuable", true)
-            .eq("is_active", true)
-            .order("lifetime_value", { ascending: false });
-        if (error) throw error;
-        return res.json(data || []);
+        const client = getAdminClient();
+        const data = await fetchAllRows(() => client.from("customers").select(columns)
+            .eq("is_valuable", true).eq("is_active", true), "lifetime_value", false);
+        return res.json(data);
     } catch (error) {
         console.error("Customer registry error:", error.message);
         return res.status(500).json({ message: "Unable to load the valuable customer registry" });

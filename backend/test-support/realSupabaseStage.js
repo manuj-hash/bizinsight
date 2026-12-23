@@ -157,6 +157,15 @@ async function signin(page,email){
    await page.goto(base+"/"+module+".html");
    await page.waitForFunction(()=>window.bizInsightAccess?.role==="admin");
    await page.waitForLoadState("networkidle");
+   if(module==="analytics"){
+    await page.getByText("Analytics loaded successfully.",{exact:true}).waitFor();
+    assert.notEqual(await page.locator("#totalOrders").textContent(),"—");
+   }
+   if(module==="reports"){
+    await page.getByText("Business reports loaded successfully.",{exact:true}).waitFor();
+    assert.notEqual(await page.locator("#inventoryValue").textContent(),"—");
+    assert.equal(await page.locator("#downloadInventoryButton").isEnabled(),true);
+   }
    if(module==="supplier-finance"){
     await page.getByText("Invoice landed cost classification",{exact:true}).first().click();
     await page.getByText("STAGE-CREDIT-COST",{exact:false}).first().waitFor({state:"visible"});

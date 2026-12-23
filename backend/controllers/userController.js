@@ -1,4 +1,5 @@
 const { createAnonClient, getAdminClient } = require("../config/supabase");
+const { validNewPassword } = require("../utils/passwordPolicy");
 
 const getUsers = async (req, res) => {
     try {
@@ -84,24 +85,29 @@ const updateUserRole = async (req, res) => {
 };
 
 const updateMyPassword = async (req, res) => {
+    res.set("Cache-Control", "no-store");
     try {
-        const currentPassword = req.body.current_password;
-        const newPassword = req.body.new_password;
-
-        if (typeof currentPassword !== "string" || !currentPassword ||
-            typeof newPassword !== "string" || newPassword.length < 8) {
+        const { current_password: currentPassword, new_password: newPassword } = req.body || {};
+        if (typeof currentPassword !== "string" || !currentPassword || !validNewPassword(newPassword)) {
             return res.status(400).json({
-                message: "Current password and a new password of at least 8 characters are required"
+                message: "Current password and a new password of at least 12 characters (maximum 72 UTF-8 bytes) are required"
             });
         }
 
-        // Re-authenticate with the current password before changing credentials.
+        // Re-authentication creates a separate provider session. Revoke that
+        // temporary session before mutating the password; never leak its tokens.
         const authClient = createAnonClient();
         const { data: verified, error: verifyError } = await authClient.auth.signInWithPassword({
             email: req.user.email,
             password: currentPassword
         });
-        if (verifyError || !verified.user || verified.user.id !== req.user.id) {
+        if (verified?.session) {
+            const { error: revokeError } = await authClient.auth.signOut({ scope: "local" });
+            if (revokeError) {
+                return res.status(503).json({ message: "Unable to close verification session. Password was not changed." });
+            }
+        }
+        if (verifyError || !verified?.session || verified.user?.id !== req.user.id) {
             return res.status(400).json({ message: "Current password is incorrect" });
         }
 
@@ -114,9 +120,8 @@ const updateMyPassword = async (req, res) => {
         return res.status(200).json({
             message: "Password updated successfully. Please sign in again."
         });
-    } catch (error) {
-        console.error("Update password error:", error.message);
-        return res.status(400).json({ message: error.message || "Unable to update password" });
+    } catch {
+        return res.status(503).json({ message: "Unable to update password. Verify your credentials before trying again." });
     }
 };
 

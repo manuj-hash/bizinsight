@@ -1,3 +1,4 @@
+const { fetchAllRows } = require("../utils/paginatedRows");
 const crypto = require("crypto");
 const { getAdminClient } = require("../config/supabase");
 
@@ -16,10 +17,8 @@ function customerFingerprint({ email, phone }) {
 
 const getOrders = async (req, res) => {
     try {
-        const { data, error } = await req.supabase.from("orders")
-            .select(ORDER_SELECT).order("ordered_at", { ascending: false });
-        if (error) throw error;
-        return res.json(data || []);
+        const data = await fetchAllRows(() => req.supabase.from("orders").select(ORDER_SELECT), "ordered_at", false);
+        return res.json(data);
     } catch (error) {
         console.error("Get orders:", error.message);
         return res.status(500).json({ message: "Unable to load orders" });
