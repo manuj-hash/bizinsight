@@ -45,7 +45,7 @@ async function loadDetail(id,scroll=false){
   const data=await call("/"+encodeURIComponent(id));if(version!==detailVersion)return;
   selected=data.order;$("paymentDetail").hidden=false;$("orderTitle").textContent=selected.order_number+" · "+label(selected.payment_status);
   const summary=$("summary");summary.replaceChildren();
-  for(const [name,value] of [["Order total",fmt(selected.total)],["Received",fmt(selected.received)],["Refunded",fmt(selected.refunded)],["Outstanding",fmt(selected.outstanding)]]){
+  for(const [name,value] of [["Order total",fmt(selected.total)],["Received",fmt(selected.received)],["Refunded",fmt(selected.refunded)],["Return credits",fmt(selected.credits||0)],["Outstanding",fmt(selected.outstanding)],["Refund due",fmt(selected.refund_due||0)]]){
    const card=document.createElement("div"),caption=document.createElement("span"),strong=document.createElement("strong");caption.textContent=name;strong.textContent=value;card.append(caption,strong);summary.append(card);
   }
   $("refundNote").hidden=!(can("payments.refund")||can("payments.void"));

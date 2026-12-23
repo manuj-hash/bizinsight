@@ -190,6 +190,9 @@ async function loadOrders(){
             if(orderAccess&&(orderAccess.role==="admin"||orderAccess.permissions.has("payments.view"))){
                 const link=document.createElement("a");link.href="payments.html?order="+encodeURIComponent(order.id);link.textContent="Payments";link.style.marginLeft="8px";actions.append(link);
             }
+            if(order.status==="completed"&&orderAccess&&(orderAccess.role==="admin"||orderAccess.permissions.has("returns.view"))){
+                const link=document.createElement("a");link.href="returns.html?order="+encodeURIComponent(order.id);link.textContent="Returns";link.style.marginLeft="8px";actions.append(link);
+            }
         });
     }catch(error){
         body.innerHTML='<tr><td colspan="6">Unable to load orders.</td></tr>';

@@ -20,7 +20,7 @@
 <div class="status" id="paymentStatus" role="status" aria-live="polite"></div>
 <section id="paymentDetail" class="panel" hidden>
 <h2 id="orderTitle">Order</h2><div class="summary" id="summary"></div>
-<p class="warning" id="refundNote" hidden>Refunds return funds and reopen the unpaid balance until cancellation or a future return credit. A refund does not restore stock. Void is only for an erroneous record, not a cash refund.</p>
+<p class="warning" id="refundNote" hidden>Refunds return funds; without a return credit they reopen the outstanding balance. Return credits reduce the collectible amount. A refund does not restore stock. Void is only for an erroneous record, not a cash refund.</p>
 <form id="paymentForm" hidden><h2 id="formHeading">Record received payment</h2>
 <div class="fields"><label>Amount (INR)<input id="amount" type="number" min="0.01" step="0.01" max="999999999999.99" required></label>
 <label>Transaction date<input id="paymentDate" type="date" required></label>

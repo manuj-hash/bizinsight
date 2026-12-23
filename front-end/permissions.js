@@ -12,6 +12,7 @@ const pageMap={
  "finance.html":["finance.view","finance.create"],
  "payments.html":["payments.view"],
  "purchasing.html":["purchasing.view"],
+ "returns.html":["returns.view"],
  "staff.html":["staff.view","staff.manage"],
  "access-control.html":["staff.view"],
  "communication.html":["communication.access"],
@@ -24,6 +25,7 @@ const hrefPermission={
  "finance.html":["finance.view","finance.create"],
  "payments.html":["payments.view"],
  "purchasing.html":["purchasing.view"],
+ "returns.html":["returns.view"],
  "staff.html":["staff.view","staff.manage"],"access-control.html":["staff.view"],
  "communication.html":["communication.access"]
 };
@@ -48,7 +50,7 @@ function takeAccessNotice(){
 function denyAccess(message,granted){
  sessionStorage.setItem(NOTICE_KEY,message);
  const current=location.pathname.split("/").pop();
- const fallback=["dashboard.html","inventory.html","orders.html","customers.html","analytics.html","reports.html","finance.html","payments.html","purchasing.html","communication.html","profile.html"]
+ const fallback=["dashboard.html","inventory.html","orders.html","customers.html","analytics.html","reports.html","finance.html","payments.html","purchasing.html","returns.html","communication.html","profile.html"]
   .find(file=>file==="profile.html"||hasAny(hrefPermission[file]||[],granted||new Set()));
  location.replace(fallback||"profile.html");
 }
@@ -137,6 +139,10 @@ async function init(){
    else if(required&&!admin&&!hasAny(required,granted))link.hidden=true;
   });
   const sidebar=document.querySelector(".sidebar");
+  if(sidebar&&!sidebar.querySelector('a[href="returns.html"]')&&(admin||granted.has("returns.view"))){
+   const link=document.createElement("a");link.href="returns.html";link.textContent="Sales Returns";
+   sidebar.insertBefore(link,sidebar.querySelector('a[href="profile.html"]')||null);
+  }
   if(sidebar&&!sidebar.querySelector('a[href="purchasing.html"]')&&(admin||granted.has("purchasing.view"))){
    const link=document.createElement("a");link.href="purchasing.html";link.textContent="Purchasing";
    sidebar.insertBefore(link,sidebar.querySelector('a[href="profile.html"]')||null);
