@@ -9,7 +9,8 @@
   <link rel="stylesheet" href="ui.css">
   <style>
     body{min-height:100vh;background:#f5f7fb}
-    .sidebar{display:flex;flex-direction:column;gap:7px;overflow-y:auto}
+    .sidebar{display:flex;flex-direction:column;gap:7px;overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none}
+    .sidebar::-webkit-scrollbar{width:0;height:0;display:none}
     .sidebar h2{margin-bottom:22px}
     .sidebar a{display:flex;align-items:center;gap:12px;text-decoration:none}
     .sidebar a[hidden]{display:none!important}
