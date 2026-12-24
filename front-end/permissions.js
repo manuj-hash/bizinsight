@@ -224,7 +224,7 @@ async function init(){
    refreshUnread();setInterval(refreshUnread,30000);
   }
   window.bizInsightAccess={role:data.role,permissions:granted,delegations:data.delegations||[]};
-  setupAccessNotifications();
+  if(window.parent===window)setupAccessNotifications();
   applyActionVisibility(granted,admin);
   if(!window.__bizInsightPermissionObserver){window.__bizInsightPermissionObserver=new MutationObserver(()=>applyActionVisibility(granted,admin));window.__bizInsightPermissionObserver.observe(document.body,{childList:true,subtree:true});}
   document.dispatchEvent(new CustomEvent("bizinsight:access-ready",{detail:window.bizInsightAccess}));
