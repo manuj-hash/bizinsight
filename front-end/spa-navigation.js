@@ -4,10 +4,10 @@
     ["dashboard.html","Dashboard","⌂"],["inventory.html","Inventory","▦"],
     ["orders.html","Sales & Orders","↗"],["customers.html","Customers","♙"],
     ["analytics.html","Analytics","▥"],["reports.html","Reports","▤"],
-    ["staff.html","User Management","👥"],["purchasing.html","Purchasing","＋"],
+    ["staff.html","User Management","♟"],["purchasing.html","Purchasing","＋"],
     ["payments.html","Order Payments","₹"],["returns.html","Sales Returns","↩"],
     ["finance.html","Finance","◈"],["supplier-finance.html","Supplier Payables","▣"],
-    ["communication.html","Communication","🗣️"],["access-control.html","Access Control","⚙"],
+    ["communication.html","Communication","◖"],["access-control.html","Access Control","⚙"],
     ["profile.html","Profile","○"]
   ];
   const frame=document.getElementById("moduleFrame");
@@ -61,12 +61,14 @@
       if(!doc.getElementById("bizinsight-single-sidebar-frame-style")){
         const style=doc.createElement("style");style.id="bizinsight-single-sidebar-frame-style";
         style.textContent=`
-          html,body{min-height:0!important;height:auto!important;overflow:visible!important;background:#f5f7fb!important}
-          body{overflow-x:hidden!important;overflow-y:visible!important;margin:0!important;padding:0!important}
+          html,body{min-height:0!important;height:auto!important;overflow:hidden!important;background:#f5f7fb!important}
+          body{overflow:hidden!important;margin:0!important;padding:0!important}
           body>.sidebar{display:none!important}
           body>.main-content{margin:0!important;width:100%!important;max-width:none!important;min-height:0!important;height:auto!important;padding:28px clamp(18px,3vw,42px)!important;box-sizing:border-box;overflow:visible!important}
           .main-content .container{width:100%!important;max-width:none!important;margin:0 auto!important}
           #bizinsight-access-notifications{display:none!important}
+          *{scrollbar-width:none!important;-ms-overflow-style:none!important}
+          *::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
           .main-content>.page-heading{margin-bottom:22px!important}
         `;
         doc.head.appendChild(style);
