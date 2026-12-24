@@ -1,214 +1,50 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BizInsight Dashboard</title>
-    <link rel="stylesheet" href="dashboard.css">
-    <link rel="stylesheet" href="ui.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>BizInsight Workspace</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    body{min-height:100vh;background:#f5f7fb}
+    .sidebar{display:flex;flex-direction:column;gap:7px;overflow-y:auto}
+    .sidebar h2{margin-bottom:22px}
+    .sidebar a{display:flex;align-items:center;gap:12px;text-decoration:none}
+    .sidebar a[hidden]{display:none!important}
+    .sidebar a.active{font-weight:700}
+    .nav-icon{width:22px;display:inline-flex;justify-content:center;align-items:center;font-size:17px}
+    .workspace-main{margin-left:254px;min-height:100vh;padding:22px 28px;box-sizing:border-box}
+    .workspace-topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px}
+    .workspace-topbar h1{font-size:22px;margin:0;color:#172033}
+    .workspace-topbar p{margin:4px 0 0;color:#667085;font-size:13px}
+    .workspace-frame{display:block;width:100%;height:calc(100vh - 92px);min-height:600px;border:0;border-radius:14px;background:#fff;box-shadow:0 2px 14px rgba(16,24,40,.06)}
+    @media(max-width:760px){
+      .sidebar{width:76px!important;padding:18px 10px!important}
+      .sidebar h2{font-size:0;text-align:center}
+      .sidebar h2:first-letter{font-size:22px}
+      .sidebar a{justify-content:center;padding:12px 5px!important;font-size:0}
+      .sidebar a .nav-icon{font-size:19px}
+      .workspace-main{margin-left:76px;padding:14px 10px}
+      .workspace-frame{height:calc(100vh - 78px);min-height:520px;border-radius:10px}
+      .workspace-topbar{padding:0 4px}
+    }
+  </style>
 </head>
 <body>
-
-<div class="sidebar">
+  <aside class="sidebar" aria-label="Main navigation">
     <h2>BizInsight</h2>
-    <a href="dashboard.html" class="active">🏠 Dashboard</a>
-    <a href="inventory.html">📦 Inventory</a>
-    <a href="orders.html">Sales & Orders</a>
-    <a href="customers.html" id="customersNavLink">Customers</a>
-    <a href="analytics.html">📊 Analytics</a>
-    <a href="reports.html">📄 Reports</a>
-    <a href="staff.html" id="staffNavLink">Staff Management</a>
-    <a href="profile.html">👤 Profile</a>
-    <a href="#" id="logoutButton" class="lout">🚪 Logout</a>
-</div>
-
-<div class="main-content">
-    <div class="page-heading">
-        <div>
-            <span class="eyebrow">OVERVIEW</span>
-            <h1 id="welcomeHeading">Welcome to BizInsight</h1>
-            <p>Business performance at a glance. Monitor sales, customers and stock in one place.</p>
-        </div>
-        <div class="heading-meta"><span class="live-dot"></span> Live business data</div>
-    </div>
-
-    <p id="statusMessage" class="status-banner">Loading dashboard data...</p>
-
-    <section class="dashboard-section">
-        <div class="section-heading"><div><span class="eyebrow">KEY METRICS</span><h2>Business snapshot</h2></div></div>
-        <div class="cards">
-            <div class="card metric-card"><span class="metric-icon blue">▦</span><h3>Total Products</h3><h2 id="totalProducts">--</h2><p>Products in your catalogue</p></div>
-            <div class="card metric-card"><span class="metric-icon amber">!</span><h3>Low Stock Items</h3><h2 id="lowStock">--</h2><p>Items that may need replenishment</p></div>
-            <div class="card metric-card"><span class="metric-icon green">₹</span><h3>Gross Completed Sales</h3><h2 id="totalRevenue">--</h2><p>Before returns; not cash receipts</p></div>
-            <div class="card metric-card"><span class="metric-icon violet">◎</span><h3>Active Valuable Customers</h3><h2 id="totalCustomers">--</h2><p>Customers contributing to sales</p></div>
-            <div class="card metric-card"><span class="metric-icon cyan">↗</span><h3>Total Orders</h3><h2 id="totalOrders">--</h2><p>Orders recorded in the system</p></div>
-        </div>
-    </section>
-
-    <section class="inventory dashboard-table-section">
-        <div class="section-heading"><div><span class="eyebrow">STOCK CONTROL</span><h2>Inventory overview</h2><p>Latest products and current stock levels.</p></div><a class="text-link" href="inventory.html">Manage inventory →</a></div>
-        <div class="table-scroll"><table>
-            <thead><tr><th>Product name</th><th>Category</th><th>Available quantity</th><th>Unit price</th></tr></thead>
-            <tbody id="inventoryTable"><tr><td colspan="4">Loading products...</td></tr></tbody>
-        </table></div>
-    </section>
-</div>
-<script>
-
-const API_URL = "/api";
-
-// Use tab-scoped session storage consistently across all pages
-function getToken() {
-    return sessionStorage.getItem("bizinsight_token");
-}
-
-function getSavedUser() {
-    try {
-        return JSON.parse(sessionStorage.getItem("bizinsight_user") || "{}");
-    } catch {
-        return {};
-    }
-}
-
-const token = getToken();
-
-if (!token) {
-    window.location.href = "index.html";
-}
-
-const currentUser = getSavedUser();
-
-document.getElementById("welcomeHeading").textContent =
-    "Welcome Back, " +
-    (currentUser.full_name || currentUser.name || "User");
-
-// Logout
-
-
-// API request
-async function fetchAPI(endpoint) {
-
-    const response = await fetch(API_URL + endpoint, {
-        method: "GET",
-        headers: {
-            "Authorization": "Bearer " + token,
-            "Content-Type": "application/json"
-        }
-    });
-
-    const result = await response.json();
-
-    if (!response.ok) {
-        throw new Error(result.message || "Unable to load data");
-    }
-
-    return result;
-}
-
-// Currency formatting
-function formatCurrency(amount) {
-    if (amount == null || !Number.isFinite(Number(amount))) return "—";
-    return new Intl.NumberFormat("en-IN", {
-        style: "currency",
-        currency: "INR",
-        maximumFractionDigits: 2
-    }).format(Number(amount));
-}
-
-// Load dashboard
-async function loadDashboard() {
-
-    const status = document.getElementById("statusMessage");
-
-    try {
-
-        const [analytics, inventory] = await Promise.all([
-            fetchAPI("/analytics"),
-            fetchAPI("/analytics/inventory")
-        ]);
-
-        // Dashboard statistics
-        document.getElementById("totalProducts").textContent =
-            analytics.totalProducts ?? "—";
-
-        document.getElementById("lowStock").textContent =
-            analytics.lowStockCount ?? "—";
-
-        document.getElementById("totalRevenue").textContent =
-            formatCurrency(analytics.totalSales);
-
-        document.getElementById("totalCustomers").textContent =
-            analytics.totalCustomers ?? "—";
-
-        document.getElementById("totalOrders").textContent =
-            analytics.totalOrders ?? "—";
-
-        // Inventory overview
-        const table = document.getElementById("inventoryTable");
-
-        table.replaceChildren();
-
-        const products = (inventory.products || []).slice(0, 8);
-
-        if (products.length === 0) {
-
-            const row = table.insertRow();
-            const cell = row.insertCell();
-
-            cell.colSpan = 4;
-            cell.textContent = "No products found.";
-
-        } else {
-
-            products.forEach(product => {
-
-                const row = table.insertRow();
-
-                const values = [
-                    product.name || "Unnamed",
-                    product.category || "-",
-                    product.stock_quantity ?? 0,
-                    formatCurrency(product.price)
-                ];
-
-                values.forEach(value => {
-
-                    const cell = row.insertCell();
-                    cell.textContent = value;
-
-                });
-
-            });
-        }
-
-        status.textContent =
-            "Live data loaded successfully from BizInsight backend.";
-
-    } catch (error) {
-
-        status.textContent = "Dashboard error: " + error.message;
-
-        if (
-            error.message.toLowerCase().includes("token") ||
-            error.message.toLowerCase().includes("authentication")
-        ) {
-            localStorage.removeItem("bizinsight_token");
-            sessionStorage.removeItem("bizinsight_token");
-            localStorage.removeItem("bizinsight_user");
-            sessionStorage.removeItem("bizinsight_user");
-            window.location.href = "index.html";
-        }
-
-    }
-}
-
-if (token) {
-    loadDashboard();
-}
-
-</script>
-
-<script src="permissions.js" defer></script>
+    <a href="index.html" id="logoutButton" class="lout">↪ <span>Logout</span></a>
+  </aside>
+  <main class="workspace-main">
+    <header class="workspace-topbar">
+      <div><h1 id="workspaceTitle">Dashboard</h1><p>Business management workspace</p></div>
+      <span class="heading-meta"><span class="live-dot"></span> Connected workspace</span>
+    </header>
+    <iframe id="moduleFrame" class="workspace-frame" title="BizInsight module workspace" loading="eager"></iframe>
+  </main>
+  <script src="spa-navigation.js" defer></script>
+  <script src="permissions.js" defer></script>
 </body>
 </html>
