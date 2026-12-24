@@ -2,6 +2,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>/* BizInsight single-sidebar direct-route */
+  if (window.parent === window) {
+    const moduleFile = location.pathname.split("/").pop();
+    if (moduleFile && moduleFile !== "dashboard.html") {
+      location.replace(new URL("dashboard.html#/" + moduleFile, location.href).href);
+    }
+  }
+</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BizInsight Analytics</title>
