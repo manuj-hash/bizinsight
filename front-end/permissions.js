@@ -195,6 +195,13 @@ async function init(){
    if(staffLink)staffLink.after(link);else sidebar.appendChild(link);
   }
   const current=location.pathname.split("/").pop();
+  // The workspace shell is available to every authenticated role. If Dashboard
+  // itself is not permitted, start at the first module the user can open.
+  if(current==="dashboard.html"&&!admin&&!granted.has("dashboard.view")){
+   const first=["inventory.html","orders.html","customers.html","analytics.html","reports.html","purchasing.html","payments.html","returns.html","finance.html","supplier-finance.html","communication.html","profile.html"]
+    .find(file=>file==="profile.html"||hasAny(hrefPermission[file]||[],granted));
+   if(first){location.hash="#/"+first;return;}
+  }
   const required=pageMap[current];
   if((current==="staff.html"||current==="access-control.html")&&data.role==="staff"){
    denyAccess("Access denied. This page is restricted to authorized Admin and Manager accounts. Contact your administrator if you need access.",granted);
