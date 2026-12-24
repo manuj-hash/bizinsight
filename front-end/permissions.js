@@ -54,7 +54,8 @@ function denyAccess(message,granted){
  const current=location.pathname.split("/").pop();
  const fallback=["dashboard.html","inventory.html","orders.html","customers.html","analytics.html","reports.html","finance.html","payments.html","purchasing.html","supplier-finance.html","returns.html","communication.html","profile.html"]
   .find(file=>file==="profile.html"||hasAny(hrefPermission[file]||[],granted||new Set()));
- if(window.parent!==window){window.parent.location.hash="#/"+(fallback==="dashboard.html"?"dashboard-module.html":(fallback||"profile.html"));return;}\n location.replace(fallback||"profile.html");
+ if(window.parent!==window){window.parent.location.hash="#/"+(fallback==="dashboard.html"?"dashboard-module.html":(fallback||"profile.html"));return;}
+ location.replace(fallback||"profile.html");
 }
 function hasAny(list,granted){return list.some(code=>granted.has(code));}
 
@@ -139,6 +140,7 @@ async function signOut(){
   }
  }catch{}
  if(!confirmed)sessionStorage.setItem("bizinsight_logout_notice","Signed out on this tab. Server session revocation could not be confirmed.");
+ if(window.parent!==window){window.parent.location.replace("index.html");return;}
  location.replace("index.html");
 }
 document.addEventListener("click",event=>{
