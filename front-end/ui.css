@@ -205,3 +205,5 @@ body .metric-row .metric{margin:0!important}
  body .local-chart-row{grid-template-columns:75px minmax(40px,1fr)!important}
  body .local-chart-row strong{grid-column:2;text-align:left!important}
 }
+
+.analytics-page>h1,.analytics-page>p{display:none!important}
