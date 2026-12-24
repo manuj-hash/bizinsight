@@ -209,38 +209,41 @@ body .metric-row .metric{margin:0!important}
 .analytics-page>h1,.analytics-page>p{display:none!important}
 
 
-/* Workspace consistency: one outer scrollbar, one alerts control and predictable forms. */
-html{overflow-x:hidden!important}
-body{overflow-x:hidden!important}
-body .sidebar{scrollbar-width:none!important;-ms-overflow-style:none!important}
-body .sidebar::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+/* Final workspace layout: preserve field pairs, hide scrollbar chrome, prevent overflow. */
+html,body{max-width:100%;overflow-x:hidden!important}
+*{scrollbar-width:none!important;-ms-overflow-style:none!important}
+*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+body .sidebar{overflow-y:auto!important;overflow-x:hidden!important}
 body .sidebar a{min-width:0!important;overflow-wrap:anywhere}
 body .sidebar a.lout{margin-top:auto!important}
-body .sidebar .nav-icon{flex:0 0 22px!important;width:22px!important;text-align:center!important;line-height:1.2}
-body .workspace-main{min-width:0!important;overflow:visible!important}
-body .workspace-frame{overflow:hidden!important}
-body .main-content,body .container,body .finance,body .purchasing,body .payments,body .comm-wrap{min-width:0!important}
-body .form-container form{display:grid!important;grid-template-columns:minmax(145px,.8fr) minmax(180px,1.2fr) minmax(145px,.8fr) minmax(180px,1.2fr)!important;align-items:center!important;gap:12px 16px!important}
-body .form-container form label{display:block!important;min-width:0!important;margin:0!important;line-height:1.4!important;overflow-wrap:anywhere}
-body .form-container form input,body .form-container form select,body .form-container form textarea{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important}
-body .form-container form textarea{min-height:76px!important}
-body .form-container form button{grid-column:1/-1!important;width:auto!important;max-width:240px!important;margin:4px 0 0!important}
+body .sidebar .nav-icon{display:inline-flex!important;flex:0 0 22px!important;width:22px!important;min-width:22px!important;align-items:center!important;justify-content:center!important;text-align:center!important;line-height:1!important;font-size:17px!important}
+body .main-content,body .container,body .finance,body .purchasing,body .payments,body .comm-wrap{min-width:0!important;max-width:100%!important}
+body .container{width:100%!important}
+body .form-container,body .section-card,body .table-container,body .card,body .profile-card,body .access-wrap,body .comm-wrap{min-width:0!important}
+body .form-container form:has(>label),body form.profile-form:has(>label){display:grid!important;grid-template-columns:minmax(130px, .72fr) minmax(0,1.28fr) minmax(130px,.72fr) minmax(0,1.28fr)!important;align-items:center!important;gap:12px 16px!important}
+body .form-container form:has(>label)>label,body form.profile-form:has(>label)>label{display:block!important;min-width:0!important;margin:0!important;line-height:1.45!important;overflow-wrap:anywhere}
+body .form-container form:has(>label)>input,body .form-container form:has(>label)>select,body .form-container form:has(>label)>textarea,body form.profile-form:has(>label)>input,body form.profile-form:has(>label)>select,body form.profile-form:has(>label)>textarea{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;margin:0!important}
+body .form-container form:has(>label)>button,body form.profile-form:has(>label)>button,body .form-container form:has(>label)>fieldset,body .form-container form:has(>label)>h4,body .form-container form:has(>label)>div,body form.profile-form:has(>label)>h3{grid-column:1/-1!important;min-width:0!important}
+body .form-container form fieldset:has(>label){display:grid!important;grid-template-columns:minmax(130px,.72fr) minmax(0,1.28fr) minmax(130px,.72fr) minmax(0,1.28fr)!important;align-items:center!important;gap:10px 14px!important}
+body .form-container form fieldset:has(>label)>label{display:block!important;margin:0!important;min-width:0!important;overflow-wrap:anywhere}
+body .form-container form fieldset:has(>label)>input,body .form-container form fieldset:has(>label)>select,body .form-container form fieldset:has(>label)>textarea{width:100%!important;min-width:0!important;max-width:100%!important;margin:0!important}
+body .form-container form fieldset:has(>label)>legend,body .form-container form fieldset:has(>label)>p{grid-column:1/-1!important}
 body input,body select,body textarea,body button{max-width:100%;min-width:0}
-body label{min-width:0;overflow-wrap:anywhere;line-height:1.45}
-body .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px 18px!important}
-body .form-grid label{display:flex!important;flex-direction:column!important;min-width:0!important;gap:6px!important}
-body .form-grid input,body .form-grid select,body .form-grid textarea{width:100%!important;min-width:0!important;margin:0!important}
-body .table-container,body .table-scroll{max-width:100%!important;overflow-x:auto!important;overscroll-behavior-x:contain}
-body table{min-width:640px}
-body th,body td{overflow-wrap:anywhere;vertical-align:middle;line-height:1.45}
-body .card,body .section-card,body .form-container,body .table-container,body .inventory,body .chart-box,body .summary,body .profile-card,body .comm-wrap{min-width:0!important}
+body input,body select,body textarea{line-height:1.4!important}
+body textarea{resize:vertical!important;min-height:84px}
+body label{min-width:0!important;line-height:1.45!important;overflow-wrap:anywhere}
+body .table-container,body .table-wrap,body .table-scroll,body .table-container>div[style*="overflow"]{max-width:100%!important;overflow-x:auto!important;overscroll-behavior-x:contain}
+body table{width:100%!important}
+body th,body td{vertical-align:middle!important;line-height:1.45!important;overflow-wrap:anywhere}
+body .page-heading{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:18px!important;flex-wrap:wrap!important}
+body .page-heading>div{min-width:0!important}
+body .page-heading h1{overflow-wrap:anywhere!important}
 @media(max-width:1100px){
- body .form-container form{grid-template-columns:minmax(125px,.7fr) minmax(180px,1.3fr)!important}
- body .form-container form button{grid-column:1/-1!important}
+ body .form-container form:has(>label),body form.profile-form:has(>label),body .form-container form fieldset:has(>label){grid-template-columns:minmax(112px,.65fr) minmax(0,1.35fr)!important}
 }
 @media(max-width:680px){
- body .form-grid{grid-template-columns:minmax(0,1fr)!important}
- body .form-grid .wide{grid-column:auto!important}
- body .form-container form{grid-template-columns:minmax(0,1fr)!important}
- body .form-container form button{grid-column:1!important;width:100%!important;max-width:none!important}
+ body .form-container form:has(>label),body form.profile-form:has(>label),body .form-container form fieldset:has(>label){grid-template-columns:minmax(0,1fr)!important;gap:7px!important}
+ body .form-container form:has(>label)>button,body form.profile-form:has(>label)>button{width:100%!important}
+ body .page-heading{display:block!important}
+ body .heading-meta{margin-top:10px!important}
 }
