@@ -4,10 +4,10 @@
     ["dashboard.html","Dashboard","⌂"],["inventory.html","Inventory","▦"],
     ["orders.html","Sales & Orders","↗"],["customers.html","Customers","♙"],
     ["analytics.html","Analytics","▥"],["reports.html","Reports","▤"],
-    ["staff.html","User Management","user-icon"],["purchasing.html","Purchasing","＋"],
+    ["staff.html","User Management","👥"],["purchasing.html","Purchasing","＋"],
     ["payments.html","Order Payments","₹"],["returns.html","Sales Returns","↩"],
     ["finance.html","Finance","◈"],["supplier-finance.html","Supplier Payables","▣"],
-    ["communication.html","Communication","✉"],["access-control.html","Access Control","⚙"],
+    ["communication.html","Communication","🗣️"],["access-control.html","Access Control","⚙"],
     ["profile.html","Profile","○"]
   ];
   const frame=document.getElementById("moduleFrame");
@@ -41,20 +41,12 @@
     const link=document.createElement("a");
     link.href=file;link.dataset.module=file;
     const glyph=document.createElement("span");glyph.className="nav-icon";glyph.setAttribute("aria-hidden","true");
-    if(icon==="user-icon"){
-      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
-      svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","19");svg.setAttribute("height","19");
-      svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.8");
-      svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");
-      const head=document.createElementNS("http://www.w3.org/2000/svg","circle");head.setAttribute("cx","9");head.setAttribute("cy","8");head.setAttribute("r","3.5");
-      const body=document.createElementNS("http://www.w3.org/2000/svg","path");body.setAttribute("d","M2.5 20a6.5 6.5 0 0 1 13 0");
-      const secondHead=document.createElementNS("http://www.w3.org/2000/svg","path");secondHead.setAttribute("d","M16 4.8a3.5 3.5 0 0 1 0 6.4");
-      const secondBody=document.createElementNS("http://www.w3.org/2000/svg","path");secondBody.setAttribute("d","M17 14a6 6 0 0 1 4.5 5.8");
-      svg.append(head,body,secondHead,secondBody);glyph.appendChild(svg);
-    }else glyph.textContent=icon;
+    glyph.textContent=icon;
     const text=document.createElement("span");text.textContent=label;
     link.append(glyph,text);sidebar.appendChild(link);
   });
+  const logout=sidebar.querySelector("#logoutButton");
+  if(logout){logout.classList.add("lout");sidebar.appendChild(logout);}
   sidebar.addEventListener("click",event=>{
     const link=event.target.closest("a[href]");
     if(!link||event.defaultPrevented)return;
@@ -69,11 +61,13 @@
       if(!doc.getElementById("bizinsight-single-sidebar-frame-style")){
         const style=doc.createElement("style");style.id="bizinsight-single-sidebar-frame-style";
         style.textContent=`
-          html,body{min-height:100%}
-          body{overflow-x:hidden!important}
+          html,body{min-height:0!important;height:auto!important;overflow:visible!important;background:#f5f7fb!important}
+          body{overflow-x:hidden!important;overflow-y:visible!important;margin:0!important;padding:0!important}
           body>.sidebar{display:none!important}
-          body>.main-content{margin-left:0!important;width:100%!important;max-width:none!important;min-height:100vh;padding:28px clamp(18px,3vw,42px)!important;box-sizing:border-box}
-          .main-content .container{max-width:none}
+          body>.main-content{margin:0!important;width:100%!important;max-width:none!important;min-height:0!important;height:auto!important;padding:28px clamp(18px,3vw,42px)!important;box-sizing:border-box;overflow:visible!important}
+          .main-content .container{width:100%!important;max-width:none!important;margin:0 auto!important}
+          #bizinsight-access-notifications{display:none!important}
+          .main-content>.page-heading{margin-bottom:22px!important}
         `;
         doc.head.appendChild(style);
       }
@@ -89,7 +83,36 @@
       },true);
     }catch(error){console.error("Unable to prepare BizInsight module frame:",error);}
   }
-  frame.addEventListener("load",prepareFrame);
+  function syncFrameHeight(){
+    try{
+      const doc=frame.contentDocument;
+      if(!doc||!doc.documentElement)return;
+      const height=Math.max(doc.documentElement.scrollHeight,doc.body?doc.body.scrollHeight:0);
+      frame.style.height=Math.max(560,height+2)+"px";
+    }catch(error){console.error("Unable to size BizInsight module frame:",error);}
+  }
+  let frameResizeObserver=null;
+  frame.addEventListener("load",()=>{
+    prepareFrame();
+    syncFrameHeight();
+    try{
+      const doc=frame.contentDocument;
+      if(frameResizeObserver)frameResizeObserver.disconnect();
+      if(doc&&doc.documentElement&&"ResizeObserver"in window){
+        frameResizeObserver=new ResizeObserver(syncFrameHeight);
+        frameResizeObserver.observe(doc.documentElement);
+        if(doc.body)frameResizeObserver.observe(doc.body);
+      }
+      if(doc&&doc.body){
+        const observer=new MutationObserver(syncFrameHeight);
+        observer.observe(doc.body,{childList:true,subtree:true,attributes:true,characterData:true});
+      }
+    }catch(error){console.error("Unable to observe BizInsight module size:",error);}
+    requestAnimationFrame(syncFrameHeight);
+    setTimeout(syncFrameHeight,250);
+    setTimeout(syncFrameHeight,1000);
+  });
+  window.addEventListener("resize",syncFrameHeight);
   window.addEventListener("popstate",()=>navigate(currentFile(),false));
   window.addEventListener("hashchange",()=>navigate(currentFile(),false));
   const initial=currentFile();
