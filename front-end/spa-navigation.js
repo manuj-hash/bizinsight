@@ -33,7 +33,8 @@
     if(!known.has(file))return;
     if(push&&currentFile()!==file)history.pushState({module:file},"","#/"+file);
     setActive(file);
-    const moduleFile=file==="dashboard.html"?"dashboard-module.html":file;\n    const url=new URL(moduleFile,location.href);
+    const moduleFile=file==="dashboard.html"?"dashboard-module.html":file;
+    const url=new URL(moduleFile,location.href);
     if(frame.dataset.src!==url.href){frame.dataset.src=url.href;frame.src=url.href;}
   }
   modules.forEach(([file,label,icon])=>{
