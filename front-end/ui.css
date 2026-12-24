@@ -139,3 +139,69 @@ body .report-summary{margin-top:24px!important}
 body .report-summary .section-heading button{flex:0 0 auto}
 @media(max-width:1050px){body .report-cards{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))!important}}
 @media(max-width:680px){body .page-heading{align-items:flex-start;flex-direction:column}body .heading-meta{align-self:flex-start}body .section-heading{align-items:flex-start}body .report-cards{grid-template-columns:1fr!important}body .report-card{min-height:0}}
+
+
+/* Final cohesive application polish */
+:root{--bi-canvas:#f4f6fa;--bi-line:#e5eaf1;--bi-radius:13px}
+body .sidebar h2:before{content:"BI";font-size:11px;letter-spacing:-.3px}
+body .main-content{padding-top:30px!important}
+body .main-content>main,body .main-content>.container,body .main-content>.finance,body .main-content>.purchasing,body .main-content>.payments,body .main-content>.returns{max-width:1480px!important}
+body .page-heading{padding-bottom:20px!important;margin-bottom:24px!important}
+body .page-heading h1{margin:4px 0 7px!important}
+body .page-heading p{margin:0!important;max-width:720px}
+body .container>h1:not(.page-heading h1){font-size:clamp(24px,2.4vw,31px)!important}
+body .form-container,body .section-card,body .table-container,body .finance .panel,body .purchasing .panel,body .payments .panel,body .returns .panel,body .access-wrap,body .comm-wrap{border:1px solid var(--bi-line)!important;border-radius:14px!important;box-shadow:0 5px 20px rgba(25,44,75,.045)!important}
+body .access-wrap,body .comm-wrap{margin:0 auto!important;padding:24px!important;background:#fff!important}
+body .access-card{background:#fbfcfe!important;border:1px solid var(--bi-line)!important;border-radius:12px!important}
+body .permission-row{border-bottom:1px solid #edf1f6!important}
+body .permission-row input[type=checkbox]{accent-color:#2863d8}
+body .tabs{border-bottom:1px solid var(--bi-line);padding-bottom:12px}
+body .tabs button{border-radius:8px!important}
+body .panel.active{padding-top:10px}
+body .item{padding:15px!important;margin:10px 0!important}
+body .form-grid{gap:15px!important}
+body form label{display:flex;flex-direction:column;gap:7px}
+body input[type=checkbox],body input[type=radio]{min-height:auto!important;width:auto!important;accent-color:#2863d8}
+body table{min-width:620px}
+body .table-wrap,body .scroll,body .table-scroll{overflow-x:auto!important;border:1px solid var(--bi-line);border-radius:10px}
+body .table-wrap table,body .scroll table,body .table-scroll table{margin:0}
+body .paging{padding-top:14px}
+body .summary{gap:12px}
+body .summary div{border:1px solid #e8edf4}
+body .warning{border:1px solid #f4dfb2!important;border-radius:9px!important}
+body .message,body [role=alert]{border-radius:8px}
+body a:not(.sidebar a){color:#285fc5}
+body .sidebar a{letter-spacing:.05px}
+body .sidebar a:focus-visible,body button:focus-visible,body a:focus-visible,body input:focus-visible,body select:focus-visible{outline:3px solid rgba(69,126,235,.35)!important;outline-offset:2px}
+body .container>section,body .container>.section-card{margin-top:18px}
+body .container>.page-heading+*{margin-top:0}
+body .profile-page .page-heading{margin-bottom:22px!important}
+body .profile-card{max-width:900px!important;margin:0!important}
+body .report-card{border:1px solid var(--bi-line)!important}
+body .analytics-page .chart-box{padding:22px!important}
+body .analytics-page #salesChartFallback{margin-top:16px}
+body .analytics-page .container>h1{display:none}
+body .analytics-page .container>p{display:none}
+body .dashboard-table-section table,body .report-summary table{min-width:600px}
+body .dashboard-table-section .section-heading,body .report-summary .section-heading{margin-bottom:18px}
+body .metric-row{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))!important;gap:14px!important;margin:22px 0!important}
+body .metric-row .metric{margin:0!important}
+@media(max-width:900px){
+ body:has(.sidebar){padding:0!important}
+ body .sidebar{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;max-height:none!important;flex-direction:row!important;align-items:center!important;gap:5px!important;padding:10px 12px!important;overflow-x:auto!important;overflow-y:hidden!important;white-space:nowrap!important}
+ body .sidebar h2{flex:0 0 auto!important;margin:0 10px 0 0!important;padding:4px 10px 4px 0!important;border:0!important;font-size:17px!important}
+ body .sidebar h2:before{width:29px;height:29px}
+ body .sidebar a{flex:0 0 auto!important;min-height:36px!important;padding:8px 10px!important;font-size:12px!important}
+ body .sidebar a.lout{margin:0!important}
+ body .main-content{margin:0!important;width:100%!important;padding:22px 16px!important}
+ body .access-wrap,body .comm-wrap{padding:18px!important}
+}
+@media(max-width:600px){
+ body .main-content{padding:18px 12px!important}
+ body .page-heading{gap:12px!important}
+ body .page-heading h1{font-size:25px!important}
+ body .heading-meta{font-size:10px!important}
+ body .card,body .metric,body .form-container,body .section-card,body .table-container,body .finance .panel,body .purchasing .panel,body .payments .panel,body .returns .panel{padding:16px!important}
+ body .local-chart-row{grid-template-columns:75px minmax(40px,1fr)!important}
+ body .local-chart-row strong{grid-column:2;text-align:left!important}
+}
