@@ -4,7 +4,7 @@
     ["dashboard.html","Dashboard","⌂"],["inventory.html","Inventory","▦"],
     ["orders.html","Sales & Orders","↗"],["customers.html","Customers","♙"],
     ["analytics.html","Analytics","▥"],["reports.html","Reports","▤"],
-    ["staff.html","User Management","♧"],["purchasing.html","Purchasing","＋"],
+    ["staff.html","User Management","user-icon"],["purchasing.html","Purchasing","＋"],
     ["payments.html","Order Payments","₹"],["returns.html","Sales Returns","↩"],
     ["finance.html","Finance","◈"],["supplier-finance.html","Supplier Payables","▣"],
     ["communication.html","Communication","✉"],["access-control.html","Access Control","⚙"],
@@ -40,7 +40,18 @@
   modules.forEach(([file,label,icon])=>{
     const link=document.createElement("a");
     link.href=file;link.dataset.module=file;
-    const glyph=document.createElement("span");glyph.className="nav-icon";glyph.setAttribute("aria-hidden","true");glyph.textContent=icon;
+    const glyph=document.createElement("span");glyph.className="nav-icon";glyph.setAttribute("aria-hidden","true");
+    if(icon==="user-icon"){
+      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+      svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","19");svg.setAttribute("height","19");
+      svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.8");
+      svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");
+      const head=document.createElementNS("http://www.w3.org/2000/svg","circle");head.setAttribute("cx","9");head.setAttribute("cy","8");head.setAttribute("r","3.5");
+      const body=document.createElementNS("http://www.w3.org/2000/svg","path");body.setAttribute("d","M2.5 20a6.5 6.5 0 0 1 13 0");
+      const secondHead=document.createElementNS("http://www.w3.org/2000/svg","path");secondHead.setAttribute("d","M16 4.8a3.5 3.5 0 0 1 0 6.4");
+      const secondBody=document.createElementNS("http://www.w3.org/2000/svg","path");secondBody.setAttribute("d","M17 14a6 6 0 0 1 4.5 5.8");
+      svg.append(head,body,secondHead,secondBody);glyph.appendChild(svg);
+    }else glyph.textContent=icon;
     const text=document.createElement("span");text.textContent=label;
     link.append(glyph,text);sidebar.appendChild(link);
   });
