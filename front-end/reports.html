@@ -24,62 +24,31 @@
 </div>
 
 <div class="main-content">
-    <div class="container">
-
-        <h1>BizInsight Reports</h1>
-        <p>Generate and analyze your business performance reports</p>
-
-        <div id="message" role="status"></div>
-
-        <div class="report-cards">
-
-            <div class="card">
-                <h3>Sales Report</h3>
-                <h2 id="salesValue">Loading...</h2>
-                <p>Gross completed orders before returns; not cash receipts</p>
-                <button id="downloadSalesButton" onclick="downloadSalesReport()" disabled>Download Report</button>
-            </div>
-
-            <div class="card">
-                <h3>Inventory Report</h3>
-                <h2 id="inventoryValue">Loading...</h2>
-                <p>Total product records</p>
-                <button id="downloadInventoryButton" onclick="downloadInventoryReport()" disabled>Download Report</button>
-            </div>
-
-            <div class="card">
-                <h3>Gross Sales Summary</h3>
-                <h2 id="revenueValue">Loading...</h2>
-                <p>Gross completed orders before returns; see Finance for net revenue</p>
-                <button id="downloadRevenueButton" onclick="downloadRevenueReport()" disabled>Download Report</button>
-            </div>
-
+    <div class="container reports-page">
+        <div class="page-heading">
+            <div><span class="eyebrow">INSIGHTS & EXPORTS</span><h1>Reports</h1><p>Turn your business activity into clear, actionable information.</p></div>
+            <div class="heading-meta"><span class="live-dot"></span> Data from your workspace</div>
         </div>
+        <div id="message" role="status" class="status-banner"></div>
 
-        <div class="summary">
-            <h2>Business Summary</h2>
-            <button onclick="loadReports()">Refresh Reports</button>
+        <section class="dashboard-section">
+            <div class="section-heading"><div><span class="eyebrow">REPORT LIBRARY</span><h2>Business reports</h2><p>Download the latest available summaries as CSV files.</p></div></div>
+            <div class="report-cards">
+                <div class="card report-card"><span class="report-icon blue">↗</span><div class="report-card-copy"><h3>Sales report</h3><p>Completed orders and gross sales before returns.</p></div><h2 id="salesValue">Loading...</h2><button id="downloadSalesButton" onclick="downloadSalesReport()" disabled>Download CSV <span>↓</span></button></div>
+                <div class="card report-card"><span class="report-icon green">▦</span><div class="report-card-copy"><h3>Inventory report</h3><p>Product catalogue and current stock records.</p></div><h2 id="inventoryValue">Loading...</h2><button id="downloadInventoryButton" onclick="downloadInventoryReport()" disabled>Download CSV <span>↓</span></button></div>
+                <div class="card report-card"><span class="report-icon violet">₹</span><div class="report-card-copy"><h3>Gross sales summary</h3><p>Gross completed-order sales; see Finance for net revenue.</p></div><h2 id="revenueValue">Loading...</h2><button id="downloadRevenueButton" onclick="downloadRevenueReport()" disabled>Download CSV <span>↓</span></button></div>
+            </div>
+        </section>
 
-            <table>
-                <thead>
-                    <tr>
-                        <th>Category</th>
-                        <th>Products</th>
-                        <th>Total Stock</th>
-                        <th>Stock Status</th>
-                    </tr>
-                </thead>
-                <tbody id="categoryTable">
-                    <tr>
-                        <td colspan="4">Loading data...</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-
+        <section class="summary report-summary">
+            <div class="section-heading"><div><span class="eyebrow">INVENTORY BREAKDOWN</span><h2>Business summary</h2><p>Product distribution and stock health by category.</p></div><button class="secondary" onclick="loadReports()">↻ Refresh data</button></div>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Category</th><th>Products</th><th>Total stock</th><th>Stock status</th></tr></thead>
+                <tbody id="categoryTable"><tr><td colspan="4">Loading data...</td></tr></tbody>
+            </table></div>
+        </section>
     </div>
 </div>
-
 <script>
 const API_BASE = "/api";
 
