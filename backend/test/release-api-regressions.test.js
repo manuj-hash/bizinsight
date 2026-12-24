@@ -126,9 +126,10 @@ test("list endpoints preserve complete results and permissions; password change 
         });
         await page.addInitScript(()=>sessionStorage.setItem("bizinsight_token","admin-token"));
         await page.goto(base+"/dashboard.html");
-        await page.getByText("Live data loaded successfully from BizInsight backend.",{exact:true}).waitFor();
-        assert.equal(await page.getByRole("heading",{name:"Gross Completed Sales",exact:true}).count(),1);
-        assert.equal(await page.locator("#totalCustomers").textContent(),"7");
+        const dashboardFrame=page.frameLocator("#moduleFrame");
+        await dashboardFrame.getByText("Live data loaded successfully from BizInsight backend.",{exact:true}).waitFor();
+        assert.equal(await dashboardFrame.getByRole("heading",{name:"Gross Completed Sales",exact:true}).count(),1);
+        assert.equal(await dashboardFrame.locator("#totalCustomers").textContent(),"7");
         await page.goto(base+"/analytics.html");
         await page.getByText("Analytics loaded successfully.",{exact:true}).waitFor();
         assert.match(await page.locator("#totalOrders").textContent(),/1,003/);
