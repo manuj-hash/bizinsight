@@ -25,14 +25,15 @@
 </div>
 
 <div class="main-content">
-    <div class="container">
+    <div class="container analytics-page">
+        <div class="page-heading"><div><span class="eyebrow">PERFORMANCE INTELLIGENCE</span><h1>Business analytics</h1><p>Understand sales movement and business performance over time.</p></div><div class="heading-meta"><span class="live-dot"></span> Live analytics</div></div>
 
         <h1>Business Analytics</h1>
         <p>Analyze your business performance</p>
 
         <div id="message" role="status"></div>
 
-        <div class="analytics-cards">
+        <section class="dashboard-section"><div class="section-heading"><div><span class="eyebrow">PERFORMANCE SNAPSHOT</span><h2>Key indicators</h2></div></div><div class="analytics-cards">
 
             <div class="card">
                 <h3>Current Month Gross Sales</h3>
@@ -49,10 +50,10 @@
                 <h2 id="growth">Loading...</h2>
             </div>
 
-        </div>
+        </div></section>
 
-        <div class="chart-box">
-            <h2>Gross Completed Sales (by order date)</h2>
+        <div class="chart-box"><div class="section-heading"><div><span class="eyebrow">SALES TREND</span><h2>Gross completed sales</h2><p>Monthly view based on order date.</p></div></div>
+            
             <div id="salesChartFallback" hidden aria-label="Monthly completed sales"></div>
         </div>
 
