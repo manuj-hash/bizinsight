@@ -2,6 +2,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>/* BizInsight single-sidebar direct-route */
+  if (window.parent === window) {
+    const moduleFile = location.pathname.split("/").pop();
+    if (moduleFile && moduleFile !== "dashboard.html") {
+      location.replace(new URL("dashboard.html#/" + moduleFile, location.href).href);
+    }
+  }
+</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BizInsight Reports</title>
@@ -9,19 +17,6 @@
     <link rel="stylesheet" href="ui.css">
 </head>
 <body>
-
-<div class="sidebar">
-    <h2>BizInsight</h2>
-    <a href="dashboard.html">🏠 Dashboard</a>
-    <a href="inventory.html">📦 Inventory</a>
-    <a href="orders.html">Sales & Orders</a>
-    <a href="customers.html" id="customersNavLink">Customers</a>
-    <a href="analytics.html">📊 Analytics</a>
-    <a href="reports.html" class="active">📄 Reports</a>
-    <a href="staff.html" id="staffNavLink">Staff Management</a>
-    <a href="profile.html">👤 Profile</a>
-    <a href="index.html" class="lout" data-biz-logout>🚪 Logout</a>
-</div>
 
 <div class="main-content">
     <div class="container reports-page">

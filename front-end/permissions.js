@@ -3,7 +3,7 @@
 const token=()=>sessionStorage.getItem("bizinsight_token");
 const NOTICE_KEY="bizinsight_access_notice";
 const pageMap={
- "dashboard.html":["dashboard.view"],
+ "dashboard.html":[], "dashboard-module.html":["dashboard.view"],
  "inventory.html":["inventory.view"],
  "orders.html":["orders.view"],
  "customers.html":["customers.view"],
@@ -54,6 +54,7 @@ function denyAccess(message,granted){
  const current=location.pathname.split("/").pop();
  const fallback=["dashboard.html","inventory.html","orders.html","customers.html","analytics.html","reports.html","finance.html","payments.html","purchasing.html","supplier-finance.html","returns.html","communication.html","profile.html"]
   .find(file=>file==="profile.html"||hasAny(hrefPermission[file]||[],granted||new Set()));
+ if(window.parent!==window){window.parent.location.hash="#/"+(fallback==="dashboard.html"?"dashboard-module.html":(fallback||"profile.html"));return;}
  location.replace(fallback||"profile.html");
 }
 function hasAny(list,granted){return list.some(code=>granted.has(code));}
@@ -139,6 +140,7 @@ async function signOut(){
   }
  }catch{}
  if(!confirmed)sessionStorage.setItem("bizinsight_logout_notice","Signed out on this tab. Server session revocation could not be confirmed.");
+ if(window.parent!==window){window.parent.location.replace("index.html");return;}
  location.replace("index.html");
 }
 document.addEventListener("click",event=>{
@@ -147,7 +149,7 @@ document.addEventListener("click",event=>{
 },true);
 async function init(){
  takeAccessNotice();
- if(!token()){location.replace("index.html");return;}
+ if(!token()){if(window.parent!==window){window.parent.location.replace("index.html");return;}location.replace("index.html");return;}
  try{
   const response=await fetch("/api/permissions/me",{headers:{Authorization:"Bearer "+token()}});
   const data=await response.json();
@@ -193,6 +195,13 @@ async function init(){
    if(staffLink)staffLink.after(link);else sidebar.appendChild(link);
   }
   const current=location.pathname.split("/").pop();
+  // The workspace shell is available to every authenticated role. If Dashboard
+  // itself is not permitted, start at the first module the user can open.
+  if(current==="dashboard.html"&&!admin&&!granted.has("dashboard.view")){
+   const first=["inventory.html","orders.html","customers.html","analytics.html","reports.html","purchasing.html","payments.html","returns.html","finance.html","supplier-finance.html","communication.html","profile.html"]
+    .find(file=>file==="profile.html"||hasAny(hrefPermission[file]||[],granted));
+   if(first){location.hash="#/"+first;return;}
+  }
   const required=pageMap[current];
   if((current==="staff.html"||current==="access-control.html")&&data.role==="staff"){
    denyAccess("Access denied. This page is restricted to authorized Admin and Manager accounts. Contact your administrator if you need access.",granted);
@@ -215,7 +224,7 @@ async function init(){
    refreshUnread();setInterval(refreshUnread,30000);
   }
   window.bizInsightAccess={role:data.role,permissions:granted,delegations:data.delegations||[]};
-  setupAccessNotifications();
+  if(window.parent===window)setupAccessNotifications();
   applyActionVisibility(granted,admin);
   if(!window.__bizInsightPermissionObserver){window.__bizInsightPermissionObserver=new MutationObserver(()=>applyActionVisibility(granted,admin));window.__bizInsightPermissionObserver.observe(document.body,{childList:true,subtree:true});}
   document.dispatchEvent(new CustomEvent("bizinsight:access-ready",{detail:window.bizInsightAccess}));

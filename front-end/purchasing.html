@@ -1,5 +1,13 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head>
+  <script>/* BizInsight single-sidebar direct-route */
+  if (window.parent === window) {
+    const moduleFile = location.pathname.split("/").pop();
+    if (moduleFile && moduleFile !== "dashboard.html") {
+      location.replace(new URL("dashboard.html#/" + moduleFile, location.href).href);
+    }
+  }
+</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BizInsight | Purchasing</title><link rel="stylesheet" href="inventory.css">
     <link rel="stylesheet" href="ui.css">
 <style>
@@ -10,7 +18,6 @@
 .purchasing .scroll{overflow-x:auto}.purchasing table{width:100%;min-width:580px;border-collapse:collapse}.purchasing td,.purchasing th{padding:10px 8px;text-align:left;border-bottom:1px solid #e2e8f0;font-size:14px;overflow-wrap:anywhere}.purchasing th{background:#f7f9fc}.purchasing .order{border:1px solid #dce5f2;border-radius:10px;padding:14px;margin:14px 0}.purchasing [hidden]{display:none!important}.purchasing .paging{display:flex;justify-content:space-between;align-items:center}.purchasing .status{min-height:24px}.purchasing details{margin:14px 0}.purchasing summary{cursor:pointer;color:#234c7a;font-weight:bold}
 @media(max-width:800px){body{padding:0}.sidebar{position:static;width:100%;height:auto;flex-direction:row;overflow-x:auto;align-items:center;padding:8px}.sidebar h2{font-size:20px;margin:0 12px}.sidebar a{white-space:nowrap;padding:8px;margin:0;font-size:13px}.main-content{margin:0;width:100%;padding:14px}.purchasing .panel{padding:14px}}
 </style></head><body>
-<nav class="sidebar" aria-label="Main navigation"><h2>BizInsight</h2><a href="dashboard.html">Dashboard</a><a href="inventory.html">Inventory</a><a href="orders.html">Sales & Orders</a><a href="purchasing.html" class="active">Purchasing</a><a href="finance.html">Finance</a><a href="profile.html">Profile</a><a class="lout" href="index.html" id="logout">Logout</a></nav>
 <main class="main-content"><div class="purchasing">
 <header class="page-heading"><div><span class="eyebrow">SUPPLY CHAIN</span><h1>Suppliers & Purchasing</h1><p>Manage suppliers, purchase orders and physical inventory receipts. Receiving stock does not record a supplier payment.</p></div><div class="heading-meta"><span class="live-dot"></span> BizInsight workspace</div></header>
 <div id="status" class="status" role="status" aria-live="polite"></div>
