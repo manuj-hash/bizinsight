@@ -29,7 +29,9 @@ app.use(cors({
 }));
 app.use((req,res,next)=>{
     res.set("X-Content-Type-Options","nosniff");
-    res.set("X-Frame-Options","DENY");
+    // The workspace embeds same-origin module pages in its content frame.
+    // SAMEORIGIN keeps clickjacking protection for external sites without blocking the app shell.
+    res.set("X-Frame-Options","SAMEORIGIN");
     res.set("Referrer-Policy","same-origin");
     next();
 });
