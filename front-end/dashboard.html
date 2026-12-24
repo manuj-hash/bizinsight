@@ -24,67 +24,36 @@
 </div>
 
 <div class="main-content">
-
-    <header>
-        <h1 id="welcomeHeading">Welcome to BizInsight</h1>
-        <p>Business Analytics & Decision Support System</p>
-    </header>
-
-    <p id="statusMessage">Loading dashboard data...</p>
-
-    <div class="cards">
-
-        <div class="card">
-            <h3>Total Products</h3>
-            <h2 id="totalProducts">--</h2>
+    <div class="page-heading">
+        <div>
+            <span class="eyebrow">OVERVIEW</span>
+            <h1 id="welcomeHeading">Welcome to BizInsight</h1>
+            <p>Business performance at a glance. Monitor sales, customers and stock in one place.</p>
         </div>
-
-        <div class="card">
-            <h3>Low Stock Items</h3>
-            <h2 id="lowStock">--</h2>
-        </div>
-
-        <div class="card">
-            <h3>Gross Completed Sales</h3>
-            <p>Before returns; not cash receipts</p>
-            <h2 id="totalRevenue">--</h2>
-        </div>
-
-        <div class="card">
-            <h3>Active Valuable Customers</h3>
-            <h2 id="totalCustomers">--</h2>
-        </div>
-
-        <div class="card">
-            <h3>Total Orders</h3>
-            <h2 id="totalOrders">--</h2>
-        </div>
-
+        <div class="heading-meta"><span class="live-dot"></span> Live business data</div>
     </div>
 
-    <div class="inventory">
-        <h2>Inventory Overview</h2>
+    <p id="statusMessage" class="status-banner">Loading dashboard data...</p>
 
-        <table>
-            <thead>
-                <tr>
-                    <th>Product Name</th>
-                    <th>Category</th>
-                    <th>Quantity</th>
-                    <th>Price</th>
-                </tr>
-            </thead>
+    <section class="dashboard-section">
+        <div class="section-heading"><div><span class="eyebrow">KEY METRICS</span><h2>Business snapshot</h2></div></div>
+        <div class="cards">
+            <div class="card metric-card"><span class="metric-icon blue">▦</span><h3>Total Products</h3><h2 id="totalProducts">--</h2><p>Products in your catalogue</p></div>
+            <div class="card metric-card"><span class="metric-icon amber">!</span><h3>Low Stock Items</h3><h2 id="lowStock">--</h2><p>Items that may need replenishment</p></div>
+            <div class="card metric-card"><span class="metric-icon green">₹</span><h3>Gross Completed Sales</h3><h2 id="totalRevenue">--</h2><p>Before returns; not cash receipts</p></div>
+            <div class="card metric-card"><span class="metric-icon violet">◎</span><h3>Active Valuable Customers</h3><h2 id="totalCustomers">--</h2><p>Customers contributing to sales</p></div>
+            <div class="card metric-card"><span class="metric-icon cyan">↗</span><h3>Total Orders</h3><h2 id="totalOrders">--</h2><p>Orders recorded in the system</p></div>
+        </div>
+    </section>
 
-            <tbody id="inventoryTable">
-                <tr>
-                    <td colspan="4">Loading products...</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-
+    <section class="inventory dashboard-table-section">
+        <div class="section-heading"><div><span class="eyebrow">STOCK CONTROL</span><h2>Inventory overview</h2><p>Latest products and current stock levels.</p></div><a class="text-link" href="inventory.html">Manage inventory →</a></div>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Product name</th><th>Category</th><th>Available quantity</th><th>Unit price</th></tr></thead>
+            <tbody id="inventoryTable"><tr><td colspan="4">Loading products...</td></tr></tbody>
+        </table></div>
+    </section>
 </div>
-
 <script>
 
 const API_URL = "/api";
