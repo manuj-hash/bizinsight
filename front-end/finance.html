@@ -1,6 +1,14 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script>/* BizInsight single-sidebar direct-route */
+  if (window.parent === window) {
+    const moduleFile = location.pathname.split("/").pop();
+    if (moduleFile && moduleFile !== "dashboard.html") {
+      location.replace(new URL("dashboard.html#/" + moduleFile, location.href).href);
+    }
+  }
+</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BizInsight | Finance</title>
 <link rel="stylesheet" href="inventory.css">
