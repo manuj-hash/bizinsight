@@ -1,5 +1,11 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BizInsight | Access Control</title><link rel="stylesheet" href="inventory.css">
+<html lang="en"><head>
+  <script>/* BizInsight single-sidebar direct-route */
+if(window.parent===window){
+ const moduleFile=location.pathname.split("/").pop();
+ if(moduleFile&&moduleFile!=="dashboard.html") location.replace(new URL("dashboard.html#/"+moduleFile,location.href).href);
+}
+</script><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BizInsight | Access Control</title><link rel="stylesheet" href="inventory.css">
     <link rel="stylesheet" href="ui.css"><style>
 .access-wrap{max-width:1100px;margin:24px auto;padding:24px;background:#fff;border-radius:16px;box-shadow:0 8px 28px #17255412}
 .access-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.access-card{border:1px solid #e2e8f0;border-radius:12px;padding:18px}
