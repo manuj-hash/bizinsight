@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const modules = [
-    ["dashboard-module.html","Dashboard","⌂"],["inventory.html","Inventory","▦"],
+    ["dashboard.html","Dashboard","⌂"],["inventory.html","Inventory","▦"],
     ["orders.html","Sales & Orders","↗"],["customers.html","Customers","♙"],
     ["analytics.html","Analytics","▥"],["reports.html","Reports","▤"],
     ["staff.html","User Management","♧"],["purchasing.html","Purchasing","＋"],
@@ -33,7 +33,7 @@
     if(!known.has(file))return;
     if(push&&currentFile()!==file)history.pushState({module:file},"","#/"+file);
     setActive(file);
-    const url=new URL(file,location.href);
+    const moduleFile=file==="dashboard.html"?"dashboard-module.html":file;\n    const url=new URL(moduleFile,location.href);
     if(frame.dataset.src!==url.href){frame.dataset.src=url.href;frame.src=url.href;}
   }
   modules.forEach(([file,label,icon])=>{
