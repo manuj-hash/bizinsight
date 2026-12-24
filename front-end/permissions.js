@@ -3,7 +3,7 @@
 const token=()=>sessionStorage.getItem("bizinsight_token");
 const NOTICE_KEY="bizinsight_access_notice";
 const pageMap={
- "dashboard.html":["dashboard.view"], "dashboard-module.html":["dashboard.view"],
+ "dashboard.html":[], "dashboard-module.html":["dashboard.view"],
  "inventory.html":["inventory.view"],
  "orders.html":["orders.view"],
  "customers.html":["customers.view"],
