@@ -342,10 +342,10 @@ body .returns #searchForm{display:grid!important;grid-template-columns:minmax(22
 body .returns #searchForm label{display:grid!important;gap:7px!important;min-width:0!important}
 body .returns #searchForm input{width:100%!important;min-width:0!important}
 body .returns #searchForm button{width:auto!important;min-width:96px!important;align-self:end!important}
-body .staff-management .section-card{margin:18px 0!important}
-body .staff-management .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+body:has(#inviteForm) .section-card{margin:18px 0!important}
+body:has(#inviteForm) .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 body .staff-management .form-grid>div{min-width:0!important}
-body .staff-management .section-card form>button{margin-top:14px!important}
+body:has(#inviteForm) .section-card form>button{margin-top:14px!important}
 body .payments #searchForm{max-width:680px!important}
 body .payments #searchForm button{width:auto!important;min-width:96px!important}
 body .profile-card{margin:0 auto!important}
@@ -372,7 +372,7 @@ body .section-card .table-wrap{clear:both!important;display:block!important;widt
 body .section-card .table-wrap table{min-width:760px!important}
 body .staff-management .section-card{overflow:visible!important}
 body .staff-management .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
-body .staff-management .section-card form>.muted{grid-column:1/-1!important}
+body:has(#inviteForm) .section-card form>.muted{grid-column:1/-1!important}
 body .form-container{padding:18px!important;margin:16px 0!important}
 body .form-container form{display:block!important}
 body .form-container #customerRegistryChooser{max-width:480px!important;margin-bottom:14px!important}
