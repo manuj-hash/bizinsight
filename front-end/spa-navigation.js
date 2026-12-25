@@ -4,7 +4,7 @@
     ["dashboard.html","Dashboard","⌂"],["inventory.html","Inventory","▦"],
     ["orders.html","Sales & Orders","↗"],["customers.html","Customers","♙"],
     ["analytics.html","Analytics","▥"],["reports.html","Reports","▤"],
-    ["staff.html","User Management","👥"],["purchasing.html","Purchasing","＋"],
+    ["staff.html","User Management","♣"],["purchasing.html","Purchasing","＋"],
     ["payments.html","Order Payments","₹"],["returns.html","Sales Returns","↩"],
     ["finance.html","Finance","◈"],["supplier-finance.html","Supplier Payables","▣"],
     ["communication.html","Communication","✉"],["access-control.html","Access Control","⚙"],
