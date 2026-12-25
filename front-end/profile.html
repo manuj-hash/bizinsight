@@ -46,8 +46,8 @@ if(typeof window!=="undefined"&&window.parent===window){
     </div>
 
     <div class="profile-actions">
-        <button type="button" id="editProfileButton" class="edit-btn">Edit profile</button>
-        <button type="button" id="changePasswordButton" class="password-btn">Change password</button>
+        <button type="button" id="editProfileButton" class="icon-action" aria-label="Edit profile" title="Edit profile"><span aria-hidden="true">✎</span></button>
+        <button type="button" id="changePasswordButton" class="text-action">Change password</button>
     </div>
 
     <form id="profileForm" class="profile-form" hidden>
@@ -116,15 +116,15 @@ async function loadProfile(){
     try{
         const data=await api("/auth/me");
         displayProfile(data);
-        showMessage("Profile loaded.");
+        showMessage("");
     }catch(error){showMessage(error.message,true);}
 }
 document.getElementById("editProfileButton").addEventListener("click",()=>{
-    document.getElementById("profileForm").hidden=false;
+    document.getElementById("profileForm").hidden=false;\n    document.getElementById("editName").focus();
     document.getElementById("passwordForm").hidden=true;
 });
 document.getElementById("changePasswordButton").addEventListener("click",()=>{
-    document.getElementById("passwordForm").hidden=false;
+    document.getElementById("passwordForm").hidden=false;\n    document.getElementById("currentPassword").focus();
     document.getElementById("profileForm").hidden=true;
 });
 document.getElementById("cancelProfileButton").addEventListener("click",()=>document.getElementById("profileForm").hidden=true);
