@@ -54,7 +54,7 @@ function denyAccess(message,granted){
  const current=location.pathname.split("/").pop();
  const fallback=["dashboard.html","inventory.html","orders.html","customers.html","analytics.html","reports.html","finance.html","payments.html","purchasing.html","supplier-finance.html","returns.html","communication.html","profile.html"]
   .find(file=>file==="profile.html"||hasAny(hrefPermission[file]||[],granted||new Set()));
- if(window.parent!==window){window.parent.location.hash="#/"+(fallback==="dashboard.html"?"dashboard-module.html":(fallback||"profile.html"));return;}
+ if(window.parent!==window){window.parent.location.hash="#/"+(fallback||"profile.html");return;}
  location.replace(fallback||"profile.html");
 }
 function hasAny(list,granted){return list.some(code=>granted.has(code));}
@@ -63,6 +63,7 @@ function setupAccessNotifications(){
  const hostWindow=window.parent!==window?window.parent:window;
  let hostDoc;
  try{hostDoc=hostWindow.document;}catch(error){console.error("Access alerts host unavailable:",error);return;}
+ if(window.parent!==window&&hostDoc.querySelector(".workspace-topbar"))return;
  if(hostDoc.getElementById("bizinsight-access-notifications"))return;
  const wrap=hostDoc.createElement("div");wrap.id="bizinsight-access-notifications";
  wrap.style.cssText="position:relative;z-index:50;font:13px Arial,sans-serif;color:#1f2937;flex:0 0 auto";
@@ -74,7 +75,7 @@ function setupAccessNotifications(){
  const list=hostDoc.createElement("div");panel.append(heading,list);wrap.append(button,panel);
  const topbar=hostDoc.querySelector(".workspace-topbar");
  const actions=topbar?.querySelector(".workspace-topbar-actions")||topbar;
- const accountMenu=actions&&actions.querySelector("#accountMenu");\n if(accountMenu)actions.insertBefore(wrap,accountMenu);\n else (actions||hostDoc.body).appendChild(wrap);
+ (actions||hostDoc.body).appendChild(wrap);
  button.addEventListener("click",()=>{panel.hidden=!panel.hidden;button.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)refresh();});
  async function refresh(){
   try{
@@ -201,10 +202,10 @@ async function init(){
   const current=location.pathname.split("/").pop();
   // The workspace shell is available to every authenticated role. If Dashboard
   // itself is not permitted, start at the first module the user can open.
-  if(current==="dashboard.html"&&!admin&&!granted.has("dashboard.view")){
+  if(current==="dashboard.html"&&!admin&&!granted.has("dashboard.view")&&(!location.hash||["#/dashboard.html","#/dashboard-module.html"].includes(location.hash))){
    const first=["inventory.html","orders.html","customers.html","analytics.html","reports.html","purchasing.html","payments.html","returns.html","finance.html","supplier-finance.html","communication.html","profile.html"]
     .find(file=>file==="profile.html"||hasAny(hrefPermission[file]||[],granted));
-   if(first){location.hash="#/"+first;return;}
+   if(first){location.hash="#/"+first;}
   }
   const required=pageMap[current];
   if((current==="staff.html"||current==="access-control.html")&&data.role==="staff"){
@@ -222,7 +223,7 @@ async function init(){
      if(!nr.ok)return;
      const notes=await nr.json();const count=notes.filter(n=>!n.read_at).length;
      const link=document.querySelector('.sidebar a[href="communication.html"]');
-     if(link)link.textContent=count?"Communication ("+count+")":"Communication";
+     if(link){const label=link.querySelector(".nav-label");(label||link).textContent=count?"Communication ("+count+")":"Communication";}
     }catch(_){}
    };
    refreshUnread();setInterval(refreshUnread,30000);

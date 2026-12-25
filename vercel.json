@@ -5,5 +5,10 @@
     "bom1"
   ],
   "buildCommand": "npm run vercel-build",
-  "installCommand": "npm install --no-package-lock && npm --prefix backend install --no-package-lock"
+  "installCommand": "npm install --no-package-lock && npm --prefix backend install --no-package-lock",
+  "git": {
+    "deploymentEnabled": {
+      "fix/workspace-profile-alignment": false
+    }
+  }
 }

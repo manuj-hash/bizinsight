@@ -390,3 +390,14 @@ body .form-container #taxAmount,body .form-container #discountAmount{display:inl
  body .staff-management .form-grid,body .form-container #buyerDetails{grid-template-columns:minmax(0,1fr)!important}
  body .form-container .order-item-row{grid-template-columns:minmax(0,1fr) 76px auto!important}
 }
+
+/* Compact order form actions and consistent responsive staff fields. */
+body #orderForm .order-add-action,body #orderForm .order-submit-action{display:flex!important;justify-content:flex-start!important;align-items:center!important;margin:10px 0!important}
+body #orderForm #addItemButton,body #orderForm #createOrderButton{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;width:fit-content!important;max-width:100%!important;height:36px!important;min-height:36px!important;padding:0 13px!important;margin:0!important;font-size:13px!important;line-height:1.2!important;border-radius:8px!important}
+body #orderForm #addItemButton{background:#fff!important;border:1px solid #c9d9f3!important;color:#2255aa!important;box-shadow:none!important}
+body #orderForm .order-totals{display:grid!important;grid-template-columns:repeat(2,minmax(0,180px));gap:12px!important;margin:14px 0!important}
+body #orderForm .order-totals label{display:block!important}
+body #orderForm .order-totals input{width:100%!important;margin:5px 0 0!important}
+body:has(#inviteForm) .section-card .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important}
+body:has(#inviteForm) .section-card .form-grid>div{min-width:0!important}
+@media(max-width:700px){body:has(#inviteForm) .section-card .form-grid,body #orderForm .order-totals{grid-template-columns:minmax(0,1fr)!important}}

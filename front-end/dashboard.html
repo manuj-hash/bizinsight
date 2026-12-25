@@ -9,27 +9,32 @@
   <link rel="stylesheet" href="ui.css">
   <style>
     body{min-height:100vh;background:#f5f7fb}
-    .sidebar{display:flex;flex-direction:column;gap:7px;overflow-y:auto!important;scrollbar-width:none!important;-ms-overflow-style:none}
-    .sidebar::-webkit-scrollbar{width:0!important;height:0!important;display:none!important}
-    .sidebar h2{margin-bottom:22px}
+    body .sidebar{display:flex;flex-direction:column;gap:7px;overflow-y:auto!important;scrollbar-width:none!important}
+    .sidebar::-webkit-scrollbar{display:none}
     .sidebar a{display:flex;align-items:center;gap:12px;text-decoration:none}
     .sidebar a[hidden]{display:none!important}
-    .sidebar a.active{font-weight:700}
-    .nav-icon{width:22px;display:inline-flex;justify-content:center;align-items:center;font-size:17px}
-    .workspace-main{margin-left:254px;min-height:100vh;padding:0 28px;box-sizing:border-box;overflow:visible}
-    .workspace-topbar{display:flex!important;align-items:center;justify-content:flex-end;gap:18px;min-height:54px;padding:8px 0;margin:0!important}.workspace-topbar-spacer{flex:1}.workspace-topbar-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}.workspace-status{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:#64748b;font-size:12px;font-weight:650}.account-menu{position:relative}.account-avatar{display:inline-flex!important;align-items:center!important;gap:9px!important;width:auto!important;height:38px;min-height:38px!important;padding:0 12px 0 5px!important;border:1px solid #d9e4f7!important;border-radius:999px!important;background:#fff!important;color:#234d99!important;font-weight:700!important;box-shadow:none!important}.avatar-initials{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#dce8ff;color:#234d99}.account-label{font-size:12px;color:#34445d}.account-dropdown{position:absolute;right:0;top:46px;z-index:1000;min-width:160px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 10px 28px #17243b20}.account-dropdown[hidden]{display:none!important}.account-dropdown a{display:block;padding:10px 12px;color:#26364e;text-decoration:none;border-radius:7px;font-size:13px}.account-dropdown a:hover{background:#f1f5fb}.workspace-status{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:#64748b;font-size:12px;font-weight:650}.account-menu{position:relative}.account-avatar{width:38px;height:38px;min-height:38px!important;padding:0!important;border:1px solid #d9e4f7!important;border-radius:50%!important;background:#eaf1ff!important;color:#234d99!important;font-weight:800!important;box-shadow:none!important}.account-dropdown{position:absolute;right:0;top:46px;z-index:1000;min-width:160px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 10px 28px #17243b20}.account-dropdown[hidden]{display:none!important}.account-dropdown a{display:block;padding:10px 12px;color:#26364e;text-decoration:none;border-radius:7px;font-size:13px}.account-dropdown a:hover{background:#f1f5fb}.account-menu{position:relative}.account-avatar{width:38px;height:38px;min-height:38px!important;padding:0!important;border:0!important;border-radius:50%!important;background:#dce8ff!important;color:#234d99!important;font-weight:800!important;box-shadow:none!important}.account-dropdown{position:absolute;right:0;top:46px;z-index:1000;min-width:160px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 10px 28px #17243b20}.account-dropdown[hidden]{display:none!important}.account-dropdown a{display:block;padding:10px 12px;color:#26364e;text-decoration:none;border-radius:7px;font-size:13px}.account-dropdown a:hover{background:#f1f5fb}
-    .workspace-topbar h1{font-size:21px;margin:0;color:#172033}
-    .workspace-topbar p{margin:4px 0 0;color:#667085;font-size:13px}
-    .workspace-frame{display:block;width:100%;height:680px;min-height:560px;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden}
+    .nav-icon{width:22px;height:22px;flex:0 0 22px;display:inline-flex;justify-content:center;align-items:center;font-size:17px}
+    .nav-icon svg{width:19px;height:19px;display:block}
+    body .workspace-main{margin-left:254px;width:calc(100% - 254px);min-width:0;min-height:100vh;padding:0 28px;box-sizing:border-box;overflow:visible}
+    body .workspace-topbar{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:16px;min-height:64px;padding:12px 0 8px;margin:0!important}
+    body .workspace-topbar h1{font-size:clamp(20px,2.05vw,29px);line-height:1.2;margin:0!important;color:#172033;min-width:0;overflow-wrap:anywhere;font-weight:750}
+    body .workspace-topbar-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important;flex:0 0 auto;flex-wrap:nowrap!important}
+    .workspace-status,.account-avatar{display:inline-flex!important;align-items:center!important;gap:7px;height:38px;padding:0 11px;border:1px solid #dce5f0;border-radius:999px;background:#fff;color:#42546d;font-size:12px;font-weight:650;white-space:nowrap;text-decoration:none;box-shadow:none}
+    .account-avatar{padding-left:5px;color:#234d99}
+    .account-avatar:hover,.account-avatar[aria-current="page"]{background:#edf4ff;border-color:#b9cef5}
+    .avatar-initials{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#dce8ff;color:#234d99;font-size:12px;font-weight:800}
+    body .workspace-topbar #bizinsight-access-notifications>button{height:38px!important;min-height:38px!important;width:auto!important;padding:0 11px!important;margin:0!important;font-size:12px!important;border-radius:999px!important;box-shadow:none!important}
+    .workspace-frame{display:block;width:100%;height:680px;min-height:560px;border:0;background:transparent;overflow:hidden}
+    @media(max-width:1000px){body .workspace-topbar{flex-wrap:wrap!important}body .workspace-topbar-actions{flex-wrap:wrap!important;justify-content:flex-start!important;max-width:100%}}
     @media(max-width:760px){
-      .sidebar{width:76px!important;padding:18px 10px!important}
-      .sidebar h2{font-size:0;text-align:center}
-      .sidebar h2:first-letter{font-size:22px}
-      .sidebar a{justify-content:center;padding:12px 5px!important;font-size:0}
-      .sidebar a .nav-icon{font-size:19px}
-      .workspace-main{margin-left:76px;padding:14px 10px}
-      .workspace-frame{height:100vh;min-height:0;border-radius:0}
-      .workspace-topbar{padding:6px 4px;align-items:center}.workspace-topbar-actions{gap:8px}
+      body .sidebar{position:sticky!important;inset:0 0 auto!important;width:100%!important;height:auto!important;flex-direction:row!important;align-items:center!important;overflow-x:auto!important;overflow-y:hidden!important;padding:9px 12px!important}
+      body .sidebar a{flex:0 0 auto;white-space:nowrap!important}
+      body .workspace-main{margin-left:0;width:100%;padding:0 12px}
+      .workspace-frame{min-height:560px}
+      body .workspace-topbar{gap:10px;padding:12px 0 8px}
+      body .workspace-topbar h1{font-size:21px;flex:1 1 100%}
+      body .workspace-topbar-actions{gap:6px!important}
+      .workspace-status,.account-avatar{font-size:11px;padding-right:8px}
     }
   </style>
 </head>
@@ -40,14 +45,13 @@
   </aside>
   <main class="workspace-main">
     <header class="workspace-topbar account-topbar">
-      <div class="workspace-topbar-spacer"></div>
+      <h1 id="workspaceTitle">Dashboard</h1>
       <div class="workspace-topbar-actions">
         <span class="workspace-status"><span class="live-dot"></span> Connected Workspace</span>
-        <div class="account-menu" id="accountMenu">
-          <button type="button" class="account-avatar" id="accountMenuButton" aria-label="My Profile" aria-expanded="false" title="My Profile">
+        <div id="accountMenu">
+          <a class="account-avatar" id="accountProfileLink" href="#/profile.html" aria-label="My Profile" title="My Profile">
             <span class="avatar-initials" aria-hidden="true">U</span><span class="account-label">My Profile</span>
-          </button>
-          <div class="account-dropdown" id="accountDropdown" hidden><a href="#/profile.html" id="accountProfileLink">My Profile</a></div>
+          </a>
         </div>
       </div>
     </header>
@@ -55,19 +59,17 @@
   </main>
   <script>
 document.addEventListener("DOMContentLoaded",()=>{
- const b=document.getElementById("accountMenuButton"),m=document.getElementById("accountDropdown");
- if(!b||!m)return;
+ const link=document.getElementById("accountProfileLink");
  const token=sessionStorage.getItem("bizinsight_token");
- if(token)fetch("/api/auth/me",{headers:{Authorization:"Bearer "+token}}).then(r=>r.ok?r.json():null).then(d=>{
+ if(!link||!token)return;
+ fetch("/api/auth/me",{headers:{Authorization:"Bearer "+token}}).then(r=>r.ok?r.json():null).then(d=>{
   const name=d?.profile?.full_name||d?.user?.email||"User";
-  b.textContent=name.trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]||"").join("").toUpperCase()||"U";
-  b.title=name;
+  link.querySelector(".avatar-initials").textContent=name.trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]||"").join("").toUpperCase()||"U";
+  link.title="My Profile · "+name;
  }).catch(()=>{});
- b.addEventListener("click",()=>{m.hidden=!m.hidden;b.setAttribute("aria-expanded",String(!m.hidden));});
- m.querySelector("a").addEventListener("click",()=>{m.hidden=true;b.setAttribute("aria-expanded","false");});
- document.addEventListener("click",e=>{if(!e.target.closest("#accountMenu")){m.hidden=true;b.setAttribute("aria-expanded","false");}});
 });
-</script>\n  <script src="spa-navigation.js" defer></script>
+</script>
+  <script src="spa-navigation.js" defer></script>
   <script src="permissions.js" defer></script>
 </body>
 </html>
