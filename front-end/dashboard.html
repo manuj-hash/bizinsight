@@ -47,7 +47,11 @@
     </header>
     <iframe id="moduleFrame" class="workspace-frame" title="BizInsight module workspace" loading="eager"></iframe>
   </main>
-  <script>document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("accountMenuButton"),m=document.getElementById("accountDropdown");if(!b||!m)return;b.addEventListener("click",()=>{m.hidden=!m.hidden;b.setAttribute("aria-expanded",String(!m.hidden));});document.addEventListener("click",e=>{if(!e.target.closest("#accountMenu")){m.hidden=true;b.setAttribute("aria-expanded","false");}});});</script>\n  <script src="spa-navigation.js" defer></script>
+  <script>document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("accountMenuButton"),m=document.getElementById("accountDropdown");if(!b||!m)return;
+const token=sessionStorage.getItem("bizinsight_token");
+if(token){fetch("/api/auth/me",{headers:{Authorization:"Bearer "+token}}).then(r=>r.ok?r.json():null).then(d=>{const name=d?.profile?.full_name||d?.user?.email||"User";b.textContent=name.trim().split(/\\s+/).slice(0,2).map(x=>Array.from(x)[0]||"").join("").toUpperCase()||"U";b.title=name;}).catch(()=>{});}
+b.addEventListener("click",()=>{m.hidden=!m.hidden;b.setAttribute("aria-expanded",String(!m.hidden));});
+document.addEventListener("click",e=>{if(!e.target.closest("#accountMenu")){m.hidden=true;b.setAttribute("aria-expanded","false");}});});</script>\n  <script src="spa-navigation.js" defer></script>
   <script src="permissions.js" defer></script>
 </body>
 </html>
