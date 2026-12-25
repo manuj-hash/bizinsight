@@ -312,3 +312,49 @@ body .finance .panel,body .purchasing .panel,body .payments .panel,body .returns
  body .workspace-topbar{align-items:flex-start!important}
  body .workspace-topbar-actions{flex-wrap:wrap!important}
 }
+
+/* Final workspace page rhythm and form alignment */
+body .page-heading{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:18px!important;flex-wrap:wrap!important;margin:0 0 22px!important}
+body .page-heading>div:first-child{min-width:0!important;flex:1 1 420px!important}
+body .page-heading .heading-meta{display:flex!important;align-items:center!important;gap:8px!important;flex:0 0 auto!important;margin-left:auto!important;white-space:nowrap!important}
+body .main-content{min-height:0!important;height:auto!important}
+body .container{min-height:0!important;height:auto!important;align-items:stretch!important;justify-content:flex-start!important}
+body .section-card,body .panel,body .access-card,body .profile-card{min-width:0!important;max-width:100%!important;overflow:visible!important}
+body .section-card form,body .panel form{min-width:0!important}
+body .section-card .form-grid,body .panel .fields,body .panel .form-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important;align-items:end!important}
+body .section-card .form-grid>div,body .panel .fields>*,body .panel .form-grid>*{min-width:0!important;max-width:100%!important}
+body .section-card input,body .section-card select,body .panel input,body .panel select,body .panel textarea{width:100%!important;min-width:0!important;max-width:100%!important}
+body .section-card button,body .panel form>button{justify-self:start!important;width:auto!important;max-width:100%!important}
+body .access-wrap{display:block!important;width:100%!important;max-width:1440px!important;margin:0 auto!important;padding:0!important}
+body .access-grid{display:grid!important;grid-template-columns:minmax(280px,.85fr) minmax(0,1.4fr)!important;gap:20px!important;align-items:start!important;margin-top:20px!important}
+body .access-card{padding:22px!important;border:1px solid #e1e8f2!important;border-radius:16px!important;background:#fff!important;box-shadow:0 8px 28px rgba(22,40,75,.06)!important}
+body .access-card h2{font-size:17px!important;margin:0 0 18px!important}
+body .access-card h3{font-size:14px!important;margin:22px 0 12px!important}
+body .access-card .permission-row{display:flex!important;align-items:center!important;gap:12px!important;padding:12px 10px!important;border-bottom:1px solid #edf1f6!important;min-width:0!important}
+body .access-card .permission-row>span{min-width:0!important;overflow-wrap:anywhere!important}
+body .access-card .permission-row input[type=checkbox]{width:18px!important;height:18px!important;min-height:18px!important;flex:0 0 18px!important}
+body .access-card .permission-row small{display:block!important;color:#7b8798!important;overflow-wrap:anywhere!important}
+body .access-card .permission-list{max-height:520px!important;overflow:auto!important;padding:4px!important;border:1px solid #edf1f6!important;border-radius:10px!important}
+body .access-card .actions{display:flex!important;justify-content:flex-end!important;margin-top:16px!important}
+body .access-card select{width:100%!important;margin:8px 0 12px!important}
+body .returns .panel{padding:20px!important;margin:18px 0!important}
+body .returns #searchForm{display:grid!important;grid-template-columns:minmax(220px,1fr) auto!important;gap:12px!important;align-items:end!important;max-width:680px!important;margin:14px 0 18px!important}
+body .returns #searchForm label{display:grid!important;gap:7px!important;min-width:0!important}
+body .returns #searchForm input{width:100%!important;min-width:0!important}
+body .returns #searchForm button{width:auto!important;min-width:96px!important;align-self:end!important}
+body .staff-management .section-card{margin:18px 0!important}
+body .staff-management .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+body .staff-management .form-grid>div{min-width:0!important}
+body .staff-management .section-card form>button{margin-top:14px!important}
+body .payments #searchForm{max-width:680px!important}
+body .payments #searchForm button{width:auto!important;min-width:96px!important}
+body .profile-card{margin:0 auto!important}
+@media(max-width:850px){
+ body .access-grid{grid-template-columns:minmax(0,1fr)!important}
+ body .section-card .form-grid,body .panel .fields,body .panel .form-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+@media(max-width:600px){
+ body .page-heading .heading-meta{margin-left:0!important}
+ body .returns #searchForm{grid-template-columns:minmax(0,1fr)!important}
+ body .returns #searchForm button{width:100%!important}
+}
