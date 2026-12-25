@@ -120,11 +120,13 @@ async function loadProfile(){
     }catch(error){showMessage(error.message,true);}
 }
 document.getElementById("editProfileButton").addEventListener("click",()=>{
-    document.getElementById("profileForm").hidden=false;\n    document.getElementById("editName").focus();
+    document.getElementById("profileForm").hidden=false;
+    document.getElementById("editName").focus();
     document.getElementById("passwordForm").hidden=true;
 });
 document.getElementById("changePasswordButton").addEventListener("click",()=>{
-    document.getElementById("passwordForm").hidden=false;\n    document.getElementById("currentPassword").focus();
+    document.getElementById("passwordForm").hidden=false;
+    document.getElementById("currentPassword").focus();
     document.getElementById("profileForm").hidden=true;
 });
 document.getElementById("cancelProfileButton").addEventListener("click",()=>document.getElementById("profileForm").hidden=true);
