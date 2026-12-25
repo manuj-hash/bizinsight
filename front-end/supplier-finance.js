@@ -96,7 +96,7 @@ function render(data){total=data.total;const shownInvoices=new Set();$("receipts
  if(can("void")&&!c.voided_at){const f=form(d,"Void voucher");const reason=field(f,"Correction reason","text","",250);action(f,"Void (keep audit history)",()=>({reason:reason.value.trim()}),"/vouchers/"+c.id+"/void",false);}
  }
  }
- if(!total)el("p","No purchase receipts yet.",$("receipts"));$("page").textContent=total?(offset+1)+"–"+Math.min(total,offset+50)+" of "+total:"0 receipts";$("prev").disabled=offset===0;$("next").disabled=offset+50>=total;
+ if(!total){const empty=el("div",null,$("receipts"));empty.className="empty-state";empty.style.cssText="padding:28px 18px;text-align:center;border:1px dashed #cbd5e1;border-radius:12px;background:#f8fafc;color:#64748b";el("strong","No received purchases yet",empty);el("p","Supplier payables will appear here after a purchase order is received and matched to an invoice.",empty);}$("page").textContent=total?(offset+1)+"–"+Math.min(total,offset+50)+" of "+total:"0 receipts";$("prev").disabled=offset===0;$("next").disabled=offset+50>=total;
 }
 async function load(){try{render(await api("?offset="+offset));}catch(e){msg(e.message,true);}}
 $("prev").onclick=()=>{if(!busy){offset=Math.max(0,offset-50);load();}};$("next").onclick=()=>{if(!busy&&offset+50<total){offset+=50;load();}};
