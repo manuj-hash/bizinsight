@@ -74,7 +74,7 @@ function setupAccessNotifications(){
  const list=hostDoc.createElement("div");panel.append(heading,list);wrap.append(button,panel);
  const topbar=hostDoc.querySelector(".workspace-topbar");
  const actions=topbar?.querySelector(".workspace-topbar-actions")||topbar;
- (actions||hostDoc.body).appendChild(wrap);
+ const accountMenu=actions&&actions.querySelector("#accountMenu");\n if(accountMenu)actions.insertBefore(wrap,accountMenu);\n else (actions||hostDoc.body).appendChild(wrap);
  button.addEventListener("click",()=>{panel.hidden=!panel.hidden;button.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)refresh();});
  async function refresh(){
   try{
