@@ -4,11 +4,11 @@
     ["dashboard.html","Dashboard","⌂"],["inventory.html","Inventory","▦"],
     ["orders.html","Sales & Orders","↗"],["customers.html","Customers","♙"],
     ["analytics.html","Analytics","▥"],["reports.html","Reports","▤"],
-    ["staff.html","User Management","♙"],["purchasing.html","Purchasing","＋"],
+    ["staff.html","User Management","♟"],["purchasing.html","Purchasing","＋"],
     ["payments.html","Order Payments","₹"],["returns.html","Sales Returns","↩"],
     ["finance.html","Finance","◈"],["supplier-finance.html","Supplier Payables","▣"],
-    ["communication.html","Communication","▤"],["access-control.html","Access Control","⚙"],
-    ["profile.html","Profile","○"]
+    ["communication.html","Communication","✉"],["access-control.html","Access Control","⚙"],
+    
   ];
   const frame=document.getElementById("moduleFrame");
   const sidebar=document.querySelector(".sidebar");
@@ -20,7 +20,7 @@
   }
   function setActive(file){
     const item=modules.find(([name])=>name===file);
-    title.textContent=item?item[1]:"Workspace";
+    title.textContent="";
     sidebar.querySelectorAll("a[href]").forEach(link=>{
       const target=(link.getAttribute("href")||"").split("/").pop().split("?")[0];
       const active=target===file;
@@ -37,7 +37,7 @@
     const url=new URL(moduleFile,location.href);
     if(frame.dataset.src!==url.href){frame.dataset.src=url.href;frame.src=url.href;}
   }
-  modules.forEach(([file,label,icon])=>{
+  modules.filter(([file])=>file!=="profile.html").forEach(([file,label,icon])=>{
     const link=document.createElement("a");
     link.href=file;link.dataset.module=file;
     const glyph=document.createElement("span");glyph.className="nav-icon";glyph.setAttribute("aria-hidden","true");
