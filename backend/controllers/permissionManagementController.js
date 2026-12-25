@@ -7,7 +7,7 @@ const scopedStaff = async (db, actor, userId) => {
     if (!target) return null;
     if (actor.role === "admin") return target;
     if (actor.role === "manager" && target.role === "staff" &&
-        (actor.manager_scope === "company" || actor.department_id === target.department_id)) return target;
+        (actor.manager_scope === "company" || actor.manager_scope === "department" && !!actor.department_id && actor.department_id === target.department_id)) return target;
     return false;
 };
 

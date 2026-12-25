@@ -2,13 +2,15 @@ const {chromium}=require(process.env.BIZINSIGHT_PLAYWRIGHT_MODULE || 'playwright
 const fs=require('fs'),path=require('path'),http=require('http'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../front-end'),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 const profile={profile:{id:'fixture',full_name:'Test Employee',role:'admin',email:'fixture@example.invalid'},user:{id:'fixture',email:'fixture@example.invalid'}};
-let role='admin';
+let role='admin',readAt=null;
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost');
  if(u.pathname.startsWith('/api/')){
  let data=[];
  if(u.pathname==='/api/auth/me')data=profile;
  if(u.pathname==='/api/permissions/me')data={role,permissions:role==='admin'?[]:['inventory.view','communication.access'],delegations:[]};
+ if(u.pathname==='/api/permissions/notifications'){data=[{id:'alert-fixture',title:'New sign-in',message:'Fixture sign-in',created_at:'2026-12-25T00:00:00Z',read_at:readAt}];res.setHeader('X-Unread-Count',readAt?'0':'1');}
+ if(u.pathname==='/api/permissions/notifications/alert-fixture/read'&&req.method==='PATCH'){readAt='2026-12-25T00:00:00Z';data={notification:{id:'alert-fixture',read_at:readAt}};}
  if(u.pathname.includes('/communication/notifications'))data=[{id:'fixture',read_at:null}];
  if(u.pathname==='/api/analytics')data={totalProducts:0,totalCustomers:0,totalSales:0,totalOrders:0,lowStockCount:0};
  if(u.pathname==='/api/analytics/inventory')data={products:[]};
@@ -27,6 +29,13 @@ const server=http.createServer((req,res)=>{
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base+'/dashboard.html');await page.locator('#bizinsight-access-notifications').waitFor();await page.locator('#accountProfileLink .avatar-initials').filter({hasText:'TE'}).waitFor();
  assert.equal(await page.locator('#accountProfileLink .account-label').textContent(),'My Profile');
+ const alerts=page.locator('#bizinsight-access-notifications');
+ await alerts.getByRole('button',{name:'Access alerts 1'}).click();
+ await alerts.getByText('New sign-in',{exact:true}).waitFor();
+ await alerts.getByRole('button',{name:'Mark as read'}).click();
+ await alerts.getByRole('button',{name:'Mark as read'}).waitFor({state:'detached'});
+ assert.ok(readAt);await alerts.getByRole('button',{name:'Access alerts',exact:true}).click();
+ console.log('PASS access alert delivery, unread count and marking as read');
  await page.getByRole('link',{name:'My Profile',exact:true}).click();await page.frameLocator('#moduleFrame').locator('#profileName').filter({hasText:'Test Employee'}).waitFor();
  assert.ok(page.url().endsWith('#/profile.html'));assert.equal(await page.locator('#workspaceTitle').textContent(),'My Profile');
  const nav=page.locator('a[data-module="communication.html"]');await nav.locator('.nav-label').filter({hasText:'Communication (1)'}).waitFor();assert.equal(await nav.locator('svg').count(),1);

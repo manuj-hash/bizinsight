@@ -13,7 +13,7 @@ function invitationRedirect() {
 
 // An invitation OTP is verified by Supabase, not by trusting a browser-provided
 // session or a user metadata flag. No tokens are returned to the browser.
-function createInvitationHandler({ createAnonClient, createUserClient }) {
+function createInvitationHandler({ createAnonClient, createUserClient, recordActivation }) {
     return async (req, res) => {
         res.set("Cache-Control", "no-store");
         const { token_hash, password } = req.body || {};
@@ -43,7 +43,8 @@ function createInvitationHandler({ createAnonClient, createUserClient }) {
             if (updateError) {
                 return res.status(400).json({ message: "Password setup failed. Contact your administrator for account recovery." });
             }
-            return res.json({ message: "Account activated. Sign in with your new password." });
+            const recorded = recordActivation ? await recordActivation(data.user.id) : false;
+            return res.json({ message: recorded ? "Account activated. Sign in with your new password." : "Account activated, but the access alert could not be recorded. Contact your administrator.", access_alert_recorded: recorded });
         } catch {
             return res.status(503).json({ message: "Activation could not be completed. Contact your administrator if the link was consumed." });
         } finally {

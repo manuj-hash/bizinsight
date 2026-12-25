@@ -1,0 +1,61 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {PGlite}=require("@electric-sql/pglite");
+const {install,admin,staff}=require("../test-support/stagingFixture");
+const manager="99999999-9999-4999-8999-999999999999";
+const dept="88888888-8888-4888-8888-888888888888";
+const otherDept="77777777-7777-4777-8777-777777777777";
+test("access mutations commit audit and notification together, reject invalid scope and replay",async t=>{
+ const db=new PGlite();t.after(()=>db.close());await install(db);
+ const q=async(sql,params=[]) => (await db.query(sql,params)).rows;
+ const count=async(table)=>Number((await q("SELECT count(*) AS n FROM "+table))[0].n);
+ await db.query("INSERT INTO departments(id,name) VALUES($1,'Access Test'),($2,'Other Test')",[dept,otherDept]);
+ await db.query("INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES($1,'manager@fixture.invalid','{}')",[manager]);
+ await db.query("UPDATE profiles SET role='manager',manager_scope='company' WHERE id=$1",[manager]);
+ await db.query("UPDATE profiles SET department_id=$1 WHERE id=$2",[dept,staff]);
+ await db.exec("SET ROLE service_role");
+ const change=(actor,target,action,code="orders.view")=>q("SELECT public.change_bizinsight_permission($1,$2,$3,$4) AS changed",[actor,target,code,action]);
+ const delegate=(active,grant=true,revoke=true)=>q("SELECT public.set_bizinsight_delegation($1,$2,'orders.view',NULL,$3,$4,$5) AS result",[admin,manager,grant,revoke,active]);
+ const baseline=await count("access_notifications");
+ assert.equal((await delegate(true))[0].result.changed,true);
+ assert.equal((await delegate(true))[0].result.changed,false);
+ assert.equal((await change(manager,staff,"grant"))[0].changed,true);
+ assert.equal((await change(manager,staff,"grant"))[0].changed,false);
+ assert.equal((await change(manager,staff,"revoke"))[0].changed,true);
+ assert.equal((await delegate(false))[0].result.changed,true);
+ await assert.rejects(change(manager,staff,"grant"),/denied/i);
+ await assert.rejects(change(staff,manager,"grant"),/denied/i);
+ assert.equal(await count("access_notifications"),baseline+4);
+ assert.deepEqual((await q("SELECT event_type FROM access_notifications ORDER BY event_type")).map(r=>r.event_type),["delegation_granted","delegation_revoked","permission_granted","permission_revoked"]);
+ assert.equal(await count("permission_audit_logs"),4);
+ // A forced notification failure must undo BOTH authorization and audit writes.
+ await db.exec("RESET ROLE;ALTER TABLE access_notifications ADD CONSTRAINT fixture_fail CHECK(event_type <> 'permission_granted') NOT VALID;SET ROLE service_role");
+ await assert.rejects(change(admin,staff,"grant"),/fixture_fail/);
+ assert.equal(await count("permission_audit_logs"),4);
+ assert.equal((await q("SELECT is_active FROM user_permissions WHERE user_id=$1 AND permission_code='orders.view'",[staff])).some(r=>r.is_active),false);
+ await db.exec("RESET ROLE;ALTER TABLE access_notifications DROP CONSTRAINT fixture_fail;SET ROLE service_role");
+ // New events have no fake permission code.
+ await q("SELECT public.record_bizinsight_access_event($1,$1,'login')",[staff]);
+ assert.equal((await q("SELECT permission_code FROM access_notifications WHERE event_type='login'"))[0].permission_code,null);
+ // Role changes and their audit event share the same transaction.
+ await q("SELECT public.set_bizinsight_employee_with_alert($1,$2,'staff',$3,NULL,NULL,NULL)",[admin,manager,dept]);
+ assert.equal((await q("SELECT role FROM profiles WHERE id=$1",[manager]))[0].role,"staff");
+ assert.equal((await q("SELECT details FROM access_notifications WHERE event_type='role_changed' AND user_id=$1",[manager]))[0].details.new_role,"staff");
+ // Suspending an account blocks existing authenticated JWT reads, without deleting historical data.
+ await q("SELECT public.set_bizinsight_account_access($1,$2,false)",[admin,staff]);
+ assert.equal((await q("SELECT access_enabled FROM profiles WHERE id=$1",[staff]))[0].access_enabled,false);
+ await assert.rejects(q("SELECT public.set_bizinsight_account_access($1,$2,false)",[admin,admin]),/denied/i);
+ await db.exec("RESET ROLE;SET ROLE authenticated");
+ await q("SELECT set_config('request.jwt.claim.sub',$1,false)",[staff]);
+ assert.equal((await q("SELECT id FROM profiles WHERE id=$1",[staff])).length,0);
+ assert.equal((await q("SELECT id FROM products")).length,0);
+ await db.exec("RESET ROLE;SET ROLE service_role");
+ await q("SELECT public.set_bizinsight_account_access($1,$2,true)",[admin,staff]);
+ assert.equal((await q("SELECT access_enabled FROM profiles WHERE id=$1",[staff]))[0].access_enabled,true);
+ assert.deepEqual((await q("SELECT event_type FROM access_notifications WHERE event_type LIKE 'account_%' ORDER BY event_type")).map(r=>r.event_type),["account_activated","account_deactivated"]);
+ await db.exec("RESET ROLE;SET ROLE authenticated");
+ await assert.rejects(change(admin,staff,"grant"),/permission denied/);
+ await assert.rejects(q("SELECT public.record_bizinsight_access_event($1,$1,'login')",[admin]),/permission denied/);
+ await assert.rejects(q("SELECT * FROM access_notifications"),/permission denied/);
+});

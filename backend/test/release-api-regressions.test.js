@@ -33,6 +33,8 @@ test("list endpoints preserve complete results and permissions; password change 
     ]));
     stub.get("/rest/v1/permission_catalog", (req,res) => res.json(["orders.view","inventory.view","reports.view","reports.export","analytics.view"].map(code=>({code}))));
     stub.get("/rest/v1/access_notifications", (req,res) => res.json([]));
+    stub.get("/rest/v1/inventory_movements", (req,res) => res.json([]));
+    stub.post("/rest/v1/rpc/record_bizinsight_access_event",(req,res)=>res.json("fixture-event"));
     stub.get("/rest/v1/communication_notifications", (req,res) => res.json([]));
     for (const table of ["products", "orders", "customers"]) stub.get("/rest/v1/" + table, (req,res) => {
         const offset = Number(req.query.offset || 0);
@@ -114,7 +116,7 @@ test("list endpoints preserve complete results and permissions; password change 
         skip: !process.env.BIZINSIGHT_PLAYWRIGHT_MODULE && !process.env.BIZINSIGHT_REQUIRE_BROWSER ? "Playwright browser not configured" : false
     }, async bt => {
         const { chromium } = require(process.env.BIZINSIGHT_PLAYWRIGHT_MODULE || "playwright");
-        const browser = await chromium.launch({headless:true});
+        const browser = await chromium.launch({headless:true,...(process.env.BIZINSIGHT_CHROMIUM?{executablePath:process.env.BIZINSIGHT_CHROMIUM}:{}),args:["--no-sandbox"]});
         bt.after(()=>browser.close());
         const context = await browser.newContext();
         await context.route("**/*",route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
@@ -124,7 +126,7 @@ test("list endpoints preserve complete results and permissions; password change 
         page.on("response", response => {
             if (response.url().startsWith(base) && response.status()>=400) errors.push(response.status()+" "+new URL(response.url()).pathname);
         });
-        await page.addInitScript(()=>sessionStorage.setItem("bizinsight_token","admin-token"));
+        await page.addInitScript(()=>{sessionStorage.setItem("bizinsight_token","admin-token");sessionStorage.setItem("bizinsight_user",JSON.stringify({role:"admin",full_name:"Fixture Admin"}));});
         await page.goto(base+"/dashboard.html");
         const dashboardFrame=page.frameLocator("#moduleFrame");
         await dashboardFrame.getByText("Live data loaded successfully from BizInsight backend.",{exact:true}).waitFor();
@@ -147,7 +149,7 @@ test("list endpoints preserve complete results and permissions; password change 
         staffPermission="inventory.view";
         const staffContext=await browser.newContext();
         await staffContext.route("**/*",route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
-        await staffContext.addInitScript(()=>sessionStorage.setItem("bizinsight_token","staff-token"));
+        await staffContext.addInitScript(()=>{sessionStorage.setItem("bizinsight_token","staff-token");sessionStorage.setItem("bizinsight_user",JSON.stringify({role:"staff",full_name:"Fixture Staff"}));});
         const staffPage=await staffContext.newPage();
         staffPage.on("pageerror",error=>errors.push(error.message));
         await staffPage.goto(base+"/dashboard.html#/analytics.html");

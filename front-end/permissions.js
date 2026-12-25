@@ -72,17 +72,24 @@ function setupAccessNotifications(){
  const count=hostDoc.createElement("span");count.style.cssText="margin-left:8px;padding:2px 7px;border-radius:12px;background:#fee2e2;color:#991b1b";count.hidden=true;button.appendChild(count);
  const panel=hostDoc.createElement("section");panel.hidden=true;panel.setAttribute("aria-label","Access notifications");panel.style.cssText="position:absolute;right:0;top:calc(100% + 10px);width:min(380px,calc(100vw - 32px));max-height:min(65vh,560px);overflow:auto;padding:14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 12px 36px #0f172a24";
  const heading=hostDoc.createElement("h2");heading.textContent="Access notifications";heading.style.cssText="font-size:16px;margin:0 0 10px";
- const list=hostDoc.createElement("div");panel.append(heading,list);wrap.append(button,panel);
+ const list=hostDoc.createElement("div");list.setAttribute("aria-live","polite");
+ const pagination=hostDoc.createElement("div");pagination.style.cssText="display:flex;gap:8px;justify-content:space-between;margin-top:10px";
+ const newer=hostDoc.createElement("button"),older=hostDoc.createElement("button");
+ newer.type=older.type="button";newer.textContent="Newer";older.textContent="Older";newer.disabled=older.disabled=true;
+ pagination.append(newer,older);panel.append(heading,list,pagination);wrap.append(button,panel);
+ let page=0;
+ newer.addEventListener("click",()=>{if(page>0){page--;refresh();}});
+ older.addEventListener("click",()=>{page++;refresh();});
  const topbar=hostDoc.querySelector(".workspace-topbar");
  const actions=topbar?.querySelector(".workspace-topbar-actions")||topbar;
  (actions||hostDoc.body).appendChild(wrap);
- button.addEventListener("click",()=>{panel.hidden=!panel.hidden;button.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)refresh();});
+ button.addEventListener("click",()=>{panel.hidden=!panel.hidden;button.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden){page=0;refresh();}});
  async function refresh(){
   try{
-   const response=await fetch("/api/permissions/notifications",{headers:{Authorization:"Bearer "+token()}});
-   if(!response.ok)return;
-   const items=await response.json();const unread=items.filter(item=>!item.read_at).length;
-   count.textContent=String(unread);count.hidden=unread===0;
+   const response=await fetch("/api/permissions/notifications?page="+page,{headers:{Authorization:"Bearer "+token()}});
+   if(!response.ok)throw new Error("Unable to load access alerts. Try again.");
+   const items=await response.json();const header=response.headers.get("X-Unread-Count");const unread=header!==null?Number(header):items.filter(item=>!item.read_at).length;
+   count.textContent=String(unread);count.hidden=unread===0;newer.disabled=page===0;older.disabled=items.length<50;
    list.replaceChildren();
    if(!items.length){const empty=hostDoc.createElement("p");empty.textContent="You have no access notifications.";list.appendChild(empty);return;}
    items.forEach(item=>{
@@ -103,7 +110,7 @@ function setupAccessNotifications(){
     }
     list.appendChild(card);
    });
-  }catch(error){console.error("Access notifications:",error);}
+  }catch(error){list.replaceChildren();older.disabled=true;const failure=hostDoc.createElement("p");failure.textContent="Access alerts unavailable. Reopen to retry.";failure.setAttribute("role","status");list.appendChild(failure);console.error("Access notifications:",error);}
  }
  refresh();hostWindow.setInterval(refresh,30000);
 }

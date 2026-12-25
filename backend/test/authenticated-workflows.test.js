@@ -31,6 +31,9 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
  });
  stub.post("/auth/v1/logout",(req,res)=>{if(req.query.scope!=="local")return res.status(400).json({message:"Expected local scope"});revoked.add(req.get("Authorization"));res.status(204).end();});
  stub.get("/rest/v1/permission_catalog",async(req,res)=>{if(req.get("apikey")!=="fixture-service-key")return res.status(403).json({});res.json((await db.query("SELECT * FROM permission_catalog WHERE is_active ORDER BY sort_order")).rows);});
+ for(const table of ["products","orders"])stub.get("/rest/v1/"+table,async(req,res)=>res.json((await db.query("SELECT * FROM "+table+" ORDER BY id LIMIT $1 OFFSET $2",[Number(req.query.limit||1000),Number(req.query.offset||0)])).rows));
+ stub.get("/rest/v1/customers",(req,res)=>res.set("Content-Range","*/0").json([]));
+ stub.get("/rest/v1/inventory_movements",async(req,res)=>res.json((await db.query("SELECT * FROM inventory_movements")).rows));
  stub.get("/rest/v1/access_notifications",(req,res)=>res.json([]));
  stub.get("/rest/v1/communication_notifications",(req,res)=>res.json([]));
  stub.get("/auth/v1/user",(req,res)=>{const user=revoked.has(req.get("Authorization"))?null:identities[req.get("Authorization")];return user?res.json({id:user.id,email:"fixture@example.invalid",aud:"authenticated",role:"authenticated"}):res.status(401).json({message:"Invalid fixture identity"});});
@@ -40,6 +43,11 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
   const id=String(req.query.user_id).slice(3);
   const {rows}=await db.query("SELECT u.permission_code,jsonb_build_object('code',c.code) AS permission_catalog FROM user_permissions u JOIN permission_catalog c ON c.code=u.permission_code WHERE user_id=$1 AND u.is_active AND c.is_active",[id]);
   res.json(rows);
+ });
+ const accessEvents=[];
+ stub.post("/rest/v1/rpc/record_bizinsight_access_event",(req,res)=>{
+  if(req.get("apikey")!=="fixture-service-key")return res.status(403).json({});
+  accessEvents.push(req.body);res.json("fixture-access-event");
  });
  const allowed=new Set(["record_order_payment","list_order_payment_balances","get_order_payment_history","save_bizinsight_supplier","create_purchase_order","receive_purchase_order","get_purchasing_workspace","record_order_return","get_sales_returns","finance_reconciliation","supplier_finance_workspace","record_supplier_invoice","record_supplier_invoice_group","record_supplier_receipt_return","record_supplier_unbilled_return","record_supplier_cash","record_supplier_return","void_supplier_cash","supplier_accounting_report"]);
  stub.post("/rest/v1/rpc/:name",async(req,res)=>{
@@ -60,7 +68,7 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
  assert.equal((await request("/payments/"+order2,"GET",null,"invalid-fixture")).code,401);
  assert.equal((await request("/payments/"+order2,"GET",null,"staff-fixture")).code,200);
  const payload={amount:"50",method:"cash",payment_date:"2020-01-15"};
- assert.equal((await request("/payments/"+order2,"POST",payload,"staff-fixture")).code,403);
+ const denied=await request("/payments/"+order2,"POST",payload,"staff-fixture");assert.equal(denied.code,403);assert.equal(denied.body.access_alert_recorded,true);assert.equal(accessEvents.at(-1).p_user_id,staff);assert.equal(accessEvents.at(-1).p_event,"permission_denied");
  const paymentKey=randomUUID(),payment=await request("/payments/"+order2,"POST",payload,"admin-fixture",paymentKey);
  assert.equal(payment.code,201,JSON.stringify(payment.body));assert.equal((await request("/payments/"+order2,"POST",payload,"admin-fixture",paymentKey)).body.id,payment.body.id);
  assert.equal((await request("/payments/"+order2)).body.order.payment_status,"paid");
@@ -108,7 +116,7 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
   skip:!process.env.BIZINSIGHT_PLAYWRIGHT_MODULE&&!process.env.BIZINSIGHT_REQUIRE_BROWSER?"Playwright browser not configured":false
  },async bt=>{
   const {chromium}=require(process.env.BIZINSIGHT_PLAYWRIGHT_MODULE||"playwright");
-  const browser=await chromium.launch({headless:true});bt.after(()=>browser.close());
+  const browser=await chromium.launch({headless:true,...(process.env.BIZINSIGHT_CHROMIUM?{executablePath:process.env.BIZINSIGHT_CHROMIUM}:{}),args:["--no-sandbox"]});bt.after(()=>browser.close());
   const context=await browser.newContext();
   // Refuse all external requests; tests cannot contact production or public assets.
   await context.route("**/*",route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
@@ -124,31 +132,32 @@ test("authenticated HTTP workflows exercise payment, purchasing, return and reco
   }
   await signIn("staff");
   await page.goto(base+"/supplier-finance.html");
-  await page.waitForURL("**/payments.html");
-  await page.locator("#bizinsight-access-notice").waitFor({state:"visible"});
-  await page.locator("#logout").click();
+  await page.waitForURL("**/dashboard.html#/payments.html");
+  await page.frameLocator("#moduleFrame").locator("#bizinsight-access-notice").waitFor({state:"visible"});
+  await page.locator("#logoutButton").click();
   await page.waitForURL("**/index.html");
   assert.equal(await page.evaluate(()=>sessionStorage.getItem("bizinsight_token")),null);
   await signIn("admin");
   await page.goto(base+"/supplier-finance.html");
-  await page.getByText("INV-HTTP",{exact:false}).first().waitFor({state:"visible"});
-  await page.getByText("Return goods with confirmed supplier credit",{exact:true}).click();
-  const returnForm=page.locator("details").filter({hasText:"Return goods with confirmed supplier credit"});
+  const module=page.frameLocator("#moduleFrame");
+  await module.getByText("INV-HTTP",{exact:false}).first().waitFor({state:"visible"});
+  await module.getByText("Return goods with confirmed supplier credit",{exact:true}).click();
+  const returnForm=module.locator("details").filter({hasText:"Return goods with confirmed supplier credit"});
   await returnForm.getByLabel(/Product \(remaining/).fill("1");
   await returnForm.getByLabel("Supplier credit note reference").fill("CN-BROWSER");
   await returnForm.getByLabel("Return reason").fill("Final return through browser");
   await returnForm.getByLabel("Actual supplier credit amount").fill("12");
   await returnForm.getByRole("button",{name:"Record return and credit"}).click();
-  await page.getByText("CN-BROWSER",{exact:false}).waitFor({state:"visible"});
+  await module.getByText("CN-BROWSER",{exact:false}).waitFor({state:"visible"});
   const supplierBalance=(await request("/supplier-finance")).body.receipts[0].balance;
   assert.equal(Number(supplierBalance.refund_due),12);
-  await page.getByText("Record supplier cash refund",{exact:true}).click();
-  const refundForm=page.locator("details").filter({hasText:"Record supplier cash refund"});
+  await module.getByText("Record supplier cash refund",{exact:true}).click();
+  const refundForm=module.locator("details").filter({hasText:"Record supplier cash refund"});
   await refundForm.getByLabel(/Amount \(max/).fill("12");
   await refundForm.getByRole("button",{name:"Record received refund"}).click();
-  await page.getByText("Record supplier cash refund",{exact:true}).waitFor({state:"detached"});
+  await module.getByText("Record supplier cash refund",{exact:true}).waitFor({state:"detached"});
   assert.equal(Number((await request("/supplier-finance")).body.receipts[0].balance.refund_due),0);
-  await page.locator("#logout").click();
+  await page.locator("#logoutButton").click();
   await page.waitForURL("**/index.html");
   assert.equal(await page.evaluate(()=>sessionStorage.getItem("bizinsight_token")),null);
   await page.goto(base+"/supplier-finance.html");await page.waitForURL("**/index.html");

@@ -1,4 +1,5 @@
-const { createAnonClient, createUserClient } = require("../config/supabase");
+const { createAnonClient, createUserClient, getAdminClient } = require("../config/supabase");
+const { recordAccessEvent } = require("../utils/accessEvents");
 
 const register = async (req, res) => res.status(403).json({
     message: "Public registration is disabled. Ask a BizInsight administrator for an invitation."
@@ -22,7 +23,7 @@ const login = async (req, res) => {
         const userClient = createUserClient(data.session.access_token);
         let { data: profile, error: profileError } = await userClient
             .from("profiles")
-            .select("id,full_name,phone,role,department_id,designation,manager_scope,reports_to")
+            .select("id,full_name,phone,role,department_id,designation,manager_scope,reports_to,access_enabled")
             .eq("id", data.user.id)
             .maybeSingle();
 
@@ -38,11 +39,16 @@ const login = async (req, res) => {
             profileError = legacy.error;
         }
         if (profileError) throw profileError;
-        if (!profile || !["admin", "manager", "staff"].includes(profile.role)) {
+        if (!profile || profile.access_enabled===false || !["admin", "manager", "staff"].includes(profile.role)) {
             await anonClient.auth.signOut({ scope: "local" });
             return res.status(403).json({ message: "Your account is not enabled for BizInsight access" });
         }
 
+        const accessAlertRecorded = await recordAccessEvent(getAdminClient(), data.user.id, "login");
+        if (!accessAlertRecorded) {
+            await anonClient.auth.signOut({ scope: "local" });
+            return res.status(503).json({ message: "Sign-in could not be audited. Please retry later." });
+        }
         return res.status(200).json({
             message: "Login successful",
             user: { id: data.user.id, email: data.user.email },
@@ -73,7 +79,7 @@ const getMe = async (req, res) => {
     }
 };
 
-const acceptInvitation = require("../utils/invitation").createInvitationHandler({ createAnonClient, createUserClient });
+const acceptInvitation = require("../utils/invitation").createInvitationHandler({ createAnonClient, createUserClient, recordActivation: userId => recordAccessEvent(getAdminClient(), userId, "account_activated") });
 
 // Client has only an access token, so revoke the current provider session using
 // the caller's verified JWT rather than a cached SDK session. Never sign out other devices.

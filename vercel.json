@@ -8,7 +8,8 @@
   "installCommand": "npm install --no-package-lock && npm --prefix backend install --no-package-lock",
   "git": {
     "deploymentEnabled": {
-      "fix/workspace-profile-alignment": false
+      "fix/workspace-profile-alignment": false,
+      "fix/access-alerts-security": false
     }
   }
 }

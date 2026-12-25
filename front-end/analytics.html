@@ -129,7 +129,8 @@ async function loadAnalytics() {
                 <div class="card"><h3>Low Stock Items</h3><h2>${formatNumber(inventory.lowStockCount)}</h2></div>
                 <div class="card"><h3>Estimated Inventory Cost (product cost)</h3><h2>${formatCurrency(inventory.inventoryValue)}</h2></div>`;
             document.querySelector(".chart-box").hidden = true;
-            document.querySelector(".container > p").textContent = "Inventory performance overview";
+            const description = document.querySelector(".page-heading p");
+            if (description) description.textContent = "Inventory performance overview";
             showMessage("Inventory analytics loaded.");
             return;
         }

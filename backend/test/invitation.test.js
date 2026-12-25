@@ -5,7 +5,7 @@ const { createInvitationHandler, invitationRedirect } = require("../utils/invita
 
 const token = "a".repeat(64);
 const password = "a strong password 123";
-async function activate({ body = { token_hash: token, password }, invalid = false, profile = { role: "staff", department_id: "department" }, updateFails = false } = {}) {
+async function activate({ body = { token_hash: token, password }, invalid = false, profile = { role: "staff", department_id: "department" }, updateFails = false, auditFails = false } = {}) {
     const actions = [];
     const client = { auth: {
         verifyOtp: async args => {
@@ -17,6 +17,7 @@ async function activate({ body = { token_hash: token, password }, invalid = fals
     }};
     const handler = createInvitationHandler({
         createAnonClient: () => client,
+        recordActivation: async id => { actions.push(["activation",id]);return !auditFails; },
         createUserClient: jwt => {
             assert.equal(jwt, "private-session");
             return { from: () => ({ select: () => ({ eq: (field, id) => {
@@ -33,8 +34,9 @@ async function activate({ body = { token_hash: token, password }, invalid = fals
 test("invitation activates only the verified employee; no session is exposed", async () => {
     const { result, actions } = await activate();
     assert.equal(result.status, 200);
+    assert.equal(result.body.access_alert_recorded,true);
     assert.equal(result["Cache-Control"], "no-store");
-    assert.deepEqual(actions, [["verify", { token_hash: token, type: "invite" }], ["update", { password }], ["logout", { scope: "local" }]]);
+    assert.deepEqual(actions, [["verify", { token_hash: token, type: "invite" }], ["update", { password }], ["activation","employee"], ["logout", { scope: "local" }]]);
     assert.equal(JSON.stringify(result).includes("private-session"), false);
 });
 test("invalid input never consumes invitation", async () => {
@@ -69,3 +71,5 @@ test("trusted application origin is required for invitation redirects", () => {
         if (old === undefined) delete process.env.BIZINSIGHT_PUBLIC_URL; else process.env.BIZINSIGHT_PUBLIC_URL = old;
     }
 });
+
+test("activation reports an audit outage without falsely claiming alert delivery",async()=>{const {result}=await activate({auditFails:true});assert.equal(result.status,200);assert.equal(result.body.access_alert_recorded,false);assert.match(result.body.message,/could not be recorded/);});

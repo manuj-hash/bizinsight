@@ -1,47 +1,5 @@
 const { getAdminClient } = require("../config/supabase");
 
-async function createAccessNotification(db, { userId, actorId, eventType, permissionCode, details = {} }) {
-    const templates = {
-        permission_granted: {
-            title: "Access permission granted",
-            message: `Your access to "${permissionCode}" has been granted. Sign in again if the change is not visible.`
-        },
-        permission_revoked: {
-            title: "Access permission revoked",
-            message: `Your access to "${permissionCode}" has been revoked. If you believe this is incorrect, contact your administrator.`
-        },
-        delegation_granted: {
-            title: "Manager authority delegated",
-            message: `You have been granted authority for "${permissionCode}". Review your Access Control page for the scope and actions.`
-        },
-        delegation_updated: {
-            title: "Manager authority updated",
-            message: `Your delegated authority for "${permissionCode}" has been updated. Review your Access Control page for the current scope and actions.`
-        },
-        delegation_revoked: {
-            title: "Manager authority revoked",
-            message: `Your delegated authority for "${permissionCode}" has been revoked.`
-        }
-    };
-    const template = templates[eventType];
-    if (!template) throw new Error("Unsupported access notification event");
-    const { data: permission } = await db.from("permission_catalog")
-        .select("label").eq("code", permissionCode).maybeSingle();
-    const permissionLabel = permission?.label || permissionCode;
-    const message = template.message.replaceAll(permissionCode, permissionLabel);
-    const { error } = await db.from("access_notifications").insert({
-        user_id: userId,
-        actor_id: actorId,
-        event_type: eventType,
-        permission_code: permissionCode,
-        title: template.title,
-        message,
-        details
-    });
-    if (error) throw error;
-}
-
-
 const catalog = async (req, res) => {
     try {
         const db = getAdminClient();
@@ -131,49 +89,22 @@ const setDelegation = async (req, res) => {
         if (previous && is_active && previous.can_grant === can_grant && previous.can_revoke === can_revoke) {
             return res.json({ message: "Manager delegation is already active", delegation: previous });
         }
-        let saved;
-        if (existing.data) {
-            const result = await db.from("manager_delegations").update({
-                can_grant: Boolean(can_grant), can_revoke: Boolean(can_revoke),
-                is_active: Boolean(is_active), revoked_at: is_active ? null : new Date().toISOString()
-            }).eq("id", existing.data.id).select().single();
-            if (result.error) throw result.error;
-            saved = result.data;
-        } else {
-            const result = await db.from("manager_delegations").insert({
-                manager_id, permission_code, department_id, can_grant: Boolean(can_grant),
-                can_revoke: Boolean(can_revoke), granted_by: req.user.id,
-                is_active: Boolean(is_active), revoked_at: is_active ? null : new Date().toISOString()
-            }).select().single();
-            if (result.error) throw result.error;
-            saved = result.data;
-        }
-        const { error: auditError } = await db.from("permission_audit_logs").insert({
-            actor_id: req.user.id, target_user_id: manager_id, permission_code,
-            action: is_active ? "delegate" : "undelegate",
-            details: { department_id, can_grant: Boolean(can_grant), can_revoke: Boolean(can_revoke) }
+        const { data, error } = await db.rpc("set_bizinsight_delegation", {
+            p_actor_id: req.user.id, p_manager_id: manager_id, p_code: permission_code,
+            p_department_id: department_id, p_can_grant: can_grant, p_can_revoke: can_revoke, p_is_active: is_active
         });
-        if (auditError) throw auditError;
-        const eventType = !is_active ? "delegation_revoked" : previous ? "delegation_updated" : "delegation_granted";
-        try {
-            await createAccessNotification(db, {
-                userId: manager_id, actorId: req.user.id, eventType, permissionCode: permission_code,
-                details: { department_id, can_grant: Boolean(can_grant), can_revoke: Boolean(can_revoke) }
-            });
-        } catch (notificationError) {
-            console.error("Access notification delivery failed:", notificationError.message);
-        }
-        return res.json({ message: "Manager delegation updated", delegation: saved });
+        if (error) throw error;
+        return res.json({ message: data.changed ? "Manager delegation updated" : "Manager delegation is unchanged", delegation: data.delegation });
     } catch (error) {
         console.error("Set delegation:", error.message);
-        return res.status(400).json({ message: error.message || "Unable to update delegation" });
+        return res.status(error.code === "42501" ? 403 : error.code === "PGRST202" ? 503 : 400).json({ message: "Unable to update delegation" });
     }
 };
 
 async function canManagerChange(db, actor, target, code, action) {
     if (actor.role === "admin") return true;
     if (actor.role !== "manager" || target.role !== "staff") return false;
-    if (actor.manager_scope === "department" && actor.department_id !== target.department_id) return false;
+    if (actor.manager_scope !== "company" && (actor.manager_scope !== "department" || !actor.department_id || actor.department_id !== target.department_id)) return false;
     const { data, error } = await db.from("manager_delegations").select("id")
         .eq("manager_id", actor.id).eq("permission_code", code)
         .eq("is_active", true).eq(action === "grant" ? "can_grant" : "can_revoke", true)
@@ -207,58 +138,34 @@ const changeStaffPermission = async (req, res) => {
         if (!(await canManagerChange(db, req.profile, target, permission_code, action))) {
             return res.status(403).json({ message: "You have not been delegated authority to perform this permission change for this Staff member" });
         }
-        let permissionChanged = false;
-        if (action === "grant") {
-            const { data: current, error: currentError } = await db.from("user_permissions").select("id")
-                .eq("user_id", id).eq("permission_code", permission_code).eq("is_active", true).maybeSingle();
-            if (currentError) throw currentError;
-            if (!current) {
-                const { error } = await db.from("user_permissions").insert({
-                    user_id: id, permission_code, granted_by: req.user.id, is_active: true
-                });
-                if (error) throw error;
-                permissionChanged = true;
-            }
-        } else {
-            const { data: revokedRows, error } = await db.from("user_permissions").update({
-                is_active: false, revoked_by: req.user.id, revoked_at: new Date().toISOString()
-            }).eq("user_id", id).eq("permission_code", permission_code).eq("is_active", true).select("id");
-            if (error) throw error;
-            permissionChanged = Boolean(revokedRows && revokedRows.length);
-        }
-        if (!permissionChanged) return res.json({ message: action === "grant" ? "Staff permission is already active" : "Staff permission is already inactive" });
-        const { error: auditError } = await db.from("permission_audit_logs").insert({
-            actor_id: req.user.id, target_user_id: id, permission_code, action,
-            details: { department_id: target.department_id }
+        const { data: changed, error } = await db.rpc("change_bizinsight_permission", {
+            p_actor_id: req.user.id, p_target_id: id, p_code: permission_code, p_action: action
         });
-        if (auditError) throw auditError;
-        try {
-            await createAccessNotification(db, {
-                userId: id, actorId: req.user.id,
-                eventType: action === "grant" ? "permission_granted" : "permission_revoked",
-                permissionCode: permission_code,
-                details: { department_id: target.department_id }
-            });
-        } catch (notificationError) {
-            console.error("Access notification delivery failed:", notificationError.message);
-        }
+        if (error) throw error;
+        if (!changed) return res.json({ message: action === "grant" ? "Staff permission is already active" : "Staff permission is already inactive" });
         return res.json({ message: action === "grant" ? "Staff permission granted" : "Staff permission deactivated" });
     } catch (error) {
         console.error("Staff permission change:", error.message);
-        return res.status(400).json({ message: error.message || "Unable to change Staff permission" });
+        return res.status(error.code === "42501" ? 403 : error.code === "PGRST202" ? 503 : 400).json({ message: "Unable to change Staff permission" });
     }
 };
 
 
 const listAccessNotifications = async (req, res) => {
     try {
-        const { data, error } = await getAdminClient()
+        const db = getAdminClient();
+        const page = Number(req.query?.page || 0);
+        if (!Number.isSafeInteger(page) || page < 0 || page > 100000) return res.status(400).json({ message: "Invalid notification page" });
+        const { data, error } = await db
             .from("access_notifications")
             .select("id,event_type,permission_code,title,message,details,created_at,read_at")
             .eq("user_id", req.user.id)
-            .order("created_at", { ascending: false })
-            .limit(50);
+            .order("created_at", { ascending: false }).order("id", { ascending: false })
+            .range(page * 50, page * 50 + 49);
         if (error) throw error;
+        const unread = await db.from("access_notifications").select("id", { count: "exact", head: true }).eq("user_id", req.user.id).is("read_at", null);
+        if (unread.error) throw unread.error;
+        res.set("X-Unread-Count", String(unread.count ?? (data || []).filter(item => !item.read_at).length));
         return res.json(data || []);
     } catch (error) {
         console.error("Access notifications:", error.message);
@@ -277,7 +184,12 @@ const markAccessNotificationRead = async (req, res) => {
             .select("id,read_at")
             .maybeSingle();
         if (error) throw error;
-        if (!data) return res.status(404).json({ message: "Access notification not found" });
+        if (!data) {
+            const prior = await getAdminClient().from("access_notifications").select("id,read_at").eq("id", req.params.notificationId).eq("user_id", req.user.id).maybeSingle();
+            if (prior.error) throw prior.error;
+            if (!prior.data) return res.status(404).json({ message: "Access notification not found" });
+            return res.json({ message: "Access notification already marked as read", notification: prior.data });
+        }
         return res.json({ message: "Access notification marked as read", notification: data });
     } catch (error) {
         console.error("Mark access notification read:", error.message);
@@ -285,4 +197,28 @@ const markAccessNotificationRead = async (req, res) => {
     }
 };
 
-module.exports = { catalog, getDelegations, setDelegation, changeStaffPermission, listAccessNotifications, markAccessNotificationRead };
+// Admin may examine a selected employee's security timeline, but only the
+// recipient may mark their own alerts as read.
+const employeeAudit = async (req,res) => {
+    try {
+        const page = Number(req.query.page || 0);
+        if (!Number.isSafeInteger(page) || page < 0 || page > 100000) return res.status(400).json({message:"Invalid audit page"});
+        const {data,error}=await getAdminClient().from("access_notifications")
+            .select("id,event_type,actor_id,title,message,details,created_at,read_at")
+            .eq("user_id",req.params.id).order("created_at",{ascending:false}).order("id",{ascending:false})
+            .range(page*50,page*50+49);
+        if(error)throw error;
+        return res.json(data||[]);
+    }catch {return res.status(500).json({message:"Unable to load security history"});}
+};
+const setAccountAccess = async (req,res) => {
+    if (typeof req.body?.enabled !== "boolean") return res.status(400).json({message:"enabled must be boolean"});
+    try {
+        const {data,error}=await getAdminClient().rpc("set_bizinsight_account_access",{
+            p_actor_id:req.user.id,p_employee_id:req.params.id,p_enabled:req.body.enabled
+        });
+        if(error)throw error;
+        return res.json({changed:data,enabled:req.body.enabled,message:req.body.enabled?"Account access enabled":"Account access disabled"});
+    }catch(error){return res.status(error.code==="42501"?403:error.code==="PGRST202"?503:400).json({message:"Unable to change account access"});}
+};
+module.exports = { catalog, getDelegations, setDelegation, changeStaffPermission, listAccessNotifications, markAccessNotificationRead, employeeAudit, setAccountAccess };

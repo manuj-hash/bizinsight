@@ -7,18 +7,19 @@ const managerCanAccessDepartment = (profile, departmentId) =>
     profile.role === "admin" ||
     (profile.role === "manager" && (
         profile.manager_scope === "company" ||
-        profile.department_id === departmentId
+        profile.manager_scope === "department" && !!profile.department_id && profile.department_id === departmentId
     ));
 
 const getStaff = async (req, res) => {
     try {
         const db = adminClient();
         let query = db.from("profiles")
-            .select("id,full_name,phone,role,department_id,designation,manager_scope,reports_to,created_at,updated_at")
+            .select("id,full_name,phone,role,department_id,designation,manager_scope,reports_to,access_enabled,created_at,updated_at")
             .order("created_at", { ascending: false });
 
         if (req.profile.role === "staff") return res.status(403).json({ message: "Staff accounts cannot browse employee management records" });
         if (req.profile.role === "manager") {
+            if (req.profile.manager_scope !== "company" && (req.profile.manager_scope !== "department" || !req.profile.department_id)) return res.status(403).json({message:"Manager scope is not configured"});
             query = query.neq("role", "admin");
             if (req.profile.manager_scope === "department") {
                 query = query.eq("department_id", req.profile.department_id);
@@ -170,11 +171,11 @@ const updateEmployee = async (req, res) => {
         }
 
         const role = req.body.role || target.role;
-        if (req.profile.role === "manager" && role !== "staff") {
+        if (req.profile.role === "manager" && (target.role !== "staff" || role !== "staff")) {
             return res.status(403).json({ message: "Only Admin can appoint or change Managers" });
         }
 
-        const { data, error } = await db.rpc("admin_set_bizinsight_employee", {
+        const { data, error } = await db.rpc("set_bizinsight_employee_with_alert", {
             p_actor_id: req.user.id,
             p_employee_id: req.params.id,
             p_role: role,

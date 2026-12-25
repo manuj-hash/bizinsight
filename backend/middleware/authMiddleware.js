@@ -1,4 +1,5 @@
 const { createUserClient, getAdminClient } = require("../config/supabase");
+const { captureDeniedResponses } = require("../utils/accessEvents");
 
 const protect = async (req, res, next) => {
     try {
@@ -12,7 +13,7 @@ const protect = async (req, res, next) => {
         if (authError || !authData.user) return res.status(401).json({ message: "Invalid or expired token" });
 
         let { data: profile, error: profileError } = await userClient.from("profiles")
-            .select("id,full_name,phone,role,department_id,designation,manager_scope,reports_to")
+            .select("id,full_name,phone,role,department_id,designation,manager_scope,reports_to,access_enabled")
             .eq("id", authData.user.id).maybeSingle();
         if (profileError && ["42703","PGRST204","PGRST205"].includes(profileError.code)) {
             const legacy=await userClient.from("profiles").select("id,full_name,phone,role")
@@ -21,13 +22,14 @@ const protect = async (req, res, next) => {
             profileError=legacy.error;
         }
         if(profileError)throw profileError;
-        if(!profile||!["admin","manager","staff"].includes(profile.role))
+        if(!profile||profile.access_enabled===false||!["admin","manager","staff"].includes(profile.role))
             return res.status(403).json({message:"An active BizInsight employee account is required"});
 
         req.user=authData.user;
         req.profile=profile;
         req.supabase=userClient;
         req.adminDb=getAdminClient();
+        captureDeniedResponses(req,res,req.adminDb);
         req.permissions=new Set();
 
         if(profile.role!=="admin"){

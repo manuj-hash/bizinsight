@@ -8,23 +8,23 @@ if(typeof window!=="undefined"&&window.parent===window){
 </script><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BizInsight | Access Control</title><link rel="stylesheet" href="inventory.css">
     <link rel="stylesheet" href="ui.css"><style>
 .access-wrap{max-width:1100px;margin:24px auto;padding:24px;background:#fff;border-radius:16px;box-shadow:0 8px 28px #17255412}
-.access-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.access-card{border:1px solid #e2e8f0;border-radius:12px;padding:18px}
+.access-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}.access-grid:has(#delegationCard[hidden]){grid-template-columns:minmax(0,1fr)}.access-card{border:1px solid #e2e8f0;border-radius:12px;padding:18px;min-width:0}.access-wrap [hidden]{display:none!important}.access-card h2{margin:0 0 12px;font-size:17px}.access-card h3{margin:20px 0 8px;font-size:15px}
 .access-card label{display:block;margin:10px 0}.access-card select,.access-card button{padding:10px;border:1px solid #cbd5e1;border-radius:8px;width:100%}
 .permission-list{max-height:440px;overflow:auto}.permission-row{padding:10px;border-bottom:1px solid #edf2f7;display:flex;gap:10px;align-items:flex-start}
-.permission-row input{margin-top:4px}.permission-row small{display:block;color:#64748b}.actions{display:flex;gap:10px;margin-top:14px}.actions button{cursor:pointer;background:#2563eb;color:white;border:0}.muted{color:#64748b;font-size:13px}
-@media(max-width:800px){.access-grid{grid-template-columns:1fr}.access-wrap{margin:12px;padding:16px}}
+.permission-row input{margin-top:4px;min-height:18px!important;min-width:18px;flex:0 0 auto;padding:0!important}.permission-row label{margin:0;min-width:0;overflow-wrap:anywhere}.permission-row small{display:block;color:#64748b}.actions{display:flex;gap:10px;margin-top:14px}.actions button{cursor:pointer;background:#2563eb;color:white;border:0;width:auto!important;min-height:38px!important}.muted{color:#64748b;font-size:13px}
+@media(max-width:800px){.access-grid{grid-template-columns:minmax(0,1fr)}.access-wrap{margin:12px;padding:16px}}
 </style></head><body>
 <div class="main-content"><main class="access-wrap">
 <header class="page-heading"><div><span class="eyebrow">SECURITY & GOVERNANCE</span><h1>Access Control</h1><p class="muted">Admin assigns Manager access and delegation authority. Managers can only grant or deactivate Staff permissions delegated by Admin.</p></div><div class="heading-meta"><span class="live-dot"></span> BizInsight workspace</div></header>
 <div id="status" role="status" class="muted">Loading access controls…</div>
 <div class="access-grid">
-<section class="access-card"><h2>1. Select employee</h2><label for="employee">Employee</label><select id="employee"><option value="">Loading employees…</option></select><div id="employeeInfo" class="muted"></div><h3>Module and action permissions</h3><div id="permissionList" class="permission-list"></div><div class="actions"><button id="savePermissions" disabled>Save permissions</button></div></section>
+<section class="access-card"><h2>1. Select employee</h2><label for="employee">Employee</label><select id="employee"><option value="">Loading employees…</option></select><div id="employeeInfo" class="muted"></div><div id="accountAccessActions" class="actions" hidden><button id="toggleAccount" type="button" disabled>Disable account access</button></div><h3>Module and action permissions</h3><div id="permissionList" class="permission-list"></div><div class="actions"><button id="savePermissions" disabled>Save permissions</button></div></section>
 <section class="access-card" id="delegationCard"><h2>2. Delegate authority to Manager</h2><p class="muted">Only Admin can change delegation. These controls define what a Manager may grant or deactivate for Staff.</p><div id="delegationList" class="permission-list"></div><div class="actions"><button id="saveDelegations" disabled>Save Manager delegation</button></div></section>
-</div></main></div>
+</div><section class="access-card" id="auditCard" hidden style="margin-top:16px"><h2>Security history</h2><div id="auditList" class="permission-list" aria-live="polite"></div><div class="actions"><button id="auditNewer" type="button" disabled>Newer</button><button id="auditOlder" type="button" disabled>Older</button></div></section></main></div>
 <script>
 const API="/api",token=()=>sessionStorage.getItem("bizinsight_token");
 const headers=()=>({Authorization:"Bearer "+token(),"Content-Type":"application/json"});
-let me=null,employees=[],catalog=[],assigned=[],delegations=[],selectedEmployee=null,requestedEmployee=0,loadedEmployeeId=null,saving=false;
+let me=null,employees=[],catalog=[],assigned=[],delegations=[],selectedEmployee=null,requestedEmployee=0,loadedEmployeeId=null,saving=false,auditPage=0;
 const $=id=>document.getElementById(id);
 function status(message,error=false){$("status").textContent=message;$("status").style.color=error?"#b42318":"#16794b";}
 async function api(path,options={}){const r=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"Request failed");return d;}
@@ -62,7 +62,7 @@ function renderDelegations(){
 }
 function updateSaveState(){
  const ready=Boolean(loadedEmployeeId&&loadedEmployeeId===$("employee").value&&!saving);
- $("savePermissions").disabled=!ready;$("saveDelegations").disabled=!ready||selectedEmployee?.role!=="manager";
+ $("toggleAccount").disabled=!ready||me?.role!=="admin";$("savePermissions").disabled=!ready;$("saveDelegations").disabled=!ready||selectedEmployee?.role!=="manager";
 }
 async function loadEmployee(){
  const id=$("employee").value,request=++requestedEmployee;
@@ -75,7 +75,40 @@ async function loadEmployee(){
  selectedEmployee=employee;catalog=data.catalog||[];assigned=data.assigned||[];
  delegations=me.role==="manager"?(data.delegations||[]):delegations;
  loadedEmployeeId=id;renderPermissions();renderDelegations();updateSaveState();
+ $("accountAccessActions").hidden=me.role!=="admin";$("auditCard").hidden=me.role!=="admin";
+ $("toggleAccount").textContent=employee.access_enabled===false?"Enable account access":"Disable account access";
+ if(me.role==="admin"){auditPage=0;await loadAudit();}
+
 }
+async function loadAudit(){
+ const id=loadedEmployeeId, page=auditPage;
+ if(!id||me?.role!=="admin")return;
+ const host=$("auditList");host.textContent="Loading security history…";
+ try{
+  const rows=await api("/permissions/users/"+encodeURIComponent(id)+"/audit?page="+page);
+  if(id!==loadedEmployeeId||page!==auditPage)return;
+  host.replaceChildren();
+  for(const event of rows){
+   const card=document.createElement("article");card.className="permission-row";
+   const block=document.createElement("div"),title=document.createElement("strong"),detail=document.createElement("small");
+   title.textContent=event.title;detail.textContent=event.message+" · "+new Date(event.created_at).toLocaleString("en-IN");block.append(title,detail);card.append(block);host.append(card);
+  }
+  if(!rows.length)host.textContent="No security events on this page.";
+  $("auditNewer").disabled=page===0;$("auditOlder").disabled=rows.length<50;
+ }catch(e){if(id===loadedEmployeeId)host.textContent=e.message;}
+}
+$("auditNewer").addEventListener("click",()=>{if(auditPage>0){auditPage--;loadAudit();}});
+$("auditOlder").addEventListener("click",()=>{auditPage++;loadAudit();});
+$("toggleAccount").addEventListener("click",async()=>{
+ if(me?.role!=="admin"||!selectedEmployee||saving)return;
+ const enable=selectedEmployee.access_enabled===false;
+ if(!confirm((enable?"Enable":"Disable")+" access for "+selectedEmployee.full_name+"? Business records will be preserved."))return;
+ if(!startSave())return;
+ try{
+  const result=await api("/permissions/users/"+encodeURIComponent(loadedEmployeeId)+"/access",{method:"PATCH",body:JSON.stringify({enabled:enable})});
+  selectedEmployee.access_enabled=result.enabled;await loadEmployee();status(result.message);
+ }catch(e){status(e.message,true);}finally{endSave();}
+});
 function startSave(){
  if(saving||!loadedEmployeeId||loadedEmployeeId!==$("employee").value)return false;
  saving=true;$("employee").disabled=true;updateSaveState();return true;

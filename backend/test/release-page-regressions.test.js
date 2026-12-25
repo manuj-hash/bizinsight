@@ -9,7 +9,8 @@ const vm = require("node:vm");
 // fixture API. No production credentials, browser network or remote writes.
 function page(filename, responses) {
     const html = fs.readFileSync(path.join(__dirname, "../../front-end", filename), "utf8");
-    const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1];
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const script = scripts.find(match=>!match[1].includes("BizInsight single-sidebar direct-route"))[1];
     const elements = new Map(), requests = [], downloads = [], ready = [];
     const el = () => ({
         textContent: "", innerHTML: "", style: {}, hidden: false, disabled: false,

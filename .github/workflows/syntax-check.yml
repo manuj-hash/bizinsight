@@ -2,7 +2,7 @@ name: BizInsight syntax checks
 
 on:
   push:
-    branches: [main, improvements/phase-1, fix/permission-boundary-and-integration, hardening/release-candidate, hardening/post-rc-audit, deployment/vercel-preview-prep]
+    branches: [main, improvements/phase-1, fix/permission-boundary-and-integration, hardening/release-candidate, hardening/post-rc-audit, deployment/vercel-preview-prep, fix/access-alerts-security]
   pull_request:
     branches: [main, hardening/post-rc-audit, ui/complete-light-redesign]
 
@@ -37,6 +37,8 @@ jobs:
           BIZINSIGHT_REQUIRE_NATIVE_PG: "1"
           BIZINSIGHT_REQUIRE_BROWSER: "1"
         run: npm test --prefix backend
+      - name: Verify all workspace module routes and access alerts
+        run: node scripts/test-workspace-ui.cjs
       - name: Build Vercel frontend assets
         run: npm run vercel-build
       - name: Verify generated Vercel assets
