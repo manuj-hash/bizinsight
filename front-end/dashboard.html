@@ -17,10 +17,10 @@
     .sidebar a.active{font-weight:700}
     .nav-icon{width:22px;display:inline-flex;justify-content:center;align-items:center;font-size:17px}
     .workspace-main{margin-left:254px;min-height:100vh;padding:0 28px;box-sizing:border-box;overflow:visible}
-    .workspace-topbar{display:none!important}
-    .workspace-topbar h1{font-size:22px;margin:0;color:#172033}
+    .workspace-topbar{display:flex!important;align-items:center;justify-content:space-between;gap:18px;min-height:76px;padding:14px 0;margin:0!important}.workspace-topbar>div:first-child{min-width:0}.workspace-topbar-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+    .workspace-topbar h1{font-size:21px;margin:0;color:#172033}
     .workspace-topbar p{margin:4px 0 0;color:#667085;font-size:13px}
-    .workspace-frame{display:block;width:100%;height:100vh;min-height:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden}
+    .workspace-frame{display:block;width:100%;height:680px;min-height:560px;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden}
     @media(max-width:760px){
       .sidebar{width:76px!important;padding:18px 10px!important}
       .sidebar h2{font-size:0;text-align:center}
@@ -29,7 +29,7 @@
       .sidebar a .nav-icon{font-size:19px}
       .workspace-main{margin-left:76px;padding:14px 10px}
       .workspace-frame{height:100vh;min-height:0;border-radius:0}
-      .workspace-topbar{padding:0 4px}
+      .workspace-topbar{padding:10px 4px;align-items:flex-start}.workspace-topbar-actions{gap:8px}
     }
   </style>
 </head>
