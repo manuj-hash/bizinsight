@@ -15,7 +15,14 @@
 <link rel="stylesheet" href="inventory.css">
     <link rel="stylesheet" href="ui.css">
 <style>
-.section-card{background:#fff;border-radius:14px;padding:22px;margin:22px 0;box-shadow:0 4px 18px rgba(20,35,60,.07)}
+.section-card{background:#fff;border:1px solid #e4eaf2;border-radius:14px;padding:22px;margin:18px 0;box-shadow:0 8px 28px rgba(22,40,75,.05);min-width:0}
+.section-card form{min-width:0}
+.section-card form button{margin-top:14px}
+.section-card h2{margin:0 0 18px;font-size:17px}
+.form-grid>div{min-width:0}
+.form-grid label{line-height:1.4}
+.form-grid input,.form-grid select{display:block;min-width:0;max-width:100%;box-sizing:border-box}
+@media(max-width:700px){.form-grid{grid-template-columns:minmax(0,1fr)}}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
 .form-grid label{display:block;font-weight:600;margin:7px 0}
 .form-grid input,.form-grid select{width:100%;padding:10px;border:1px solid #d6dce5;border-radius:8px}
