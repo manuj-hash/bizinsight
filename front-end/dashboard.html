@@ -17,10 +17,10 @@
     .sidebar a.active{font-weight:700}
     .nav-icon{width:22px;display:inline-flex;justify-content:center;align-items:center;font-size:17px}
     .workspace-main{margin-left:254px;min-height:100vh;padding:0 28px;box-sizing:border-box;overflow:visible}
-    .workspace-topbar{display:none!important}
-    .workspace-topbar h1{font-size:22px;margin:0;color:#172033}
+    .workspace-topbar{display:flex!important;align-items:center;justify-content:flex-end;gap:18px;min-height:54px;padding:8px 0;margin:0!important}.workspace-topbar-spacer{flex:1}.workspace-topbar-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}.workspace-status{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:#64748b;font-size:12px;font-weight:650}.account-menu{position:relative}.account-avatar{display:inline-flex!important;align-items:center!important;gap:9px!important;width:auto!important;height:38px;min-height:38px!important;padding:0 12px 0 5px!important;border:1px solid #d9e4f7!important;border-radius:999px!important;background:#fff!important;color:#234d99!important;font-weight:700!important;box-shadow:none!important}.avatar-initials{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#dce8ff;color:#234d99}.account-label{font-size:12px;color:#34445d}.account-dropdown{position:absolute;right:0;top:46px;z-index:1000;min-width:160px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 10px 28px #17243b20}.account-dropdown[hidden]{display:none!important}.account-dropdown a{display:block;padding:10px 12px;color:#26364e;text-decoration:none;border-radius:7px;font-size:13px}.account-dropdown a:hover{background:#f1f5fb}.workspace-status{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:#64748b;font-size:12px;font-weight:650}.account-menu{position:relative}.account-avatar{width:38px;height:38px;min-height:38px!important;padding:0!important;border:1px solid #d9e4f7!important;border-radius:50%!important;background:#eaf1ff!important;color:#234d99!important;font-weight:800!important;box-shadow:none!important}.account-dropdown{position:absolute;right:0;top:46px;z-index:1000;min-width:160px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 10px 28px #17243b20}.account-dropdown[hidden]{display:none!important}.account-dropdown a{display:block;padding:10px 12px;color:#26364e;text-decoration:none;border-radius:7px;font-size:13px}.account-dropdown a:hover{background:#f1f5fb}.account-menu{position:relative}.account-avatar{width:38px;height:38px;min-height:38px!important;padding:0!important;border:0!important;border-radius:50%!important;background:#dce8ff!important;color:#234d99!important;font-weight:800!important;box-shadow:none!important}.account-dropdown{position:absolute;right:0;top:46px;z-index:1000;min-width:160px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 10px 28px #17243b20}.account-dropdown[hidden]{display:none!important}.account-dropdown a{display:block;padding:10px 12px;color:#26364e;text-decoration:none;border-radius:7px;font-size:13px}.account-dropdown a:hover{background:#f1f5fb}
+    .workspace-topbar h1{font-size:21px;margin:0;color:#172033}
     .workspace-topbar p{margin:4px 0 0;color:#667085;font-size:13px}
-    .workspace-frame{display:block;width:100%;height:100vh;min-height:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden}
+    .workspace-frame{display:block;width:100%;height:680px;min-height:560px;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden}
     @media(max-width:760px){
       .sidebar{width:76px!important;padding:18px 10px!important}
       .sidebar h2{font-size:0;text-align:center}
@@ -29,7 +29,7 @@
       .sidebar a .nav-icon{font-size:19px}
       .workspace-main{margin-left:76px;padding:14px 10px}
       .workspace-frame{height:100vh;min-height:0;border-radius:0}
-      .workspace-topbar{padding:0 4px}
+      .workspace-topbar{padding:6px 4px;align-items:center}.workspace-topbar-actions{gap:8px}
     }
   </style>
 </head>
@@ -39,13 +39,35 @@
     <a href="index.html" id="logoutButton" class="lout">↪ <span>Logout</span></a>
   </aside>
   <main class="workspace-main">
-    <header class="workspace-topbar">
-      <div><h1 id="workspaceTitle">Dashboard</h1><p>Business management workspace</p></div>
-      <span class="heading-meta"><span class="live-dot"></span> Connected workspace</span>
+    <header class="workspace-topbar account-topbar">
+      <div class="workspace-topbar-spacer"></div>
+      <div class="workspace-topbar-actions">
+        <span class="workspace-status"><span class="live-dot"></span> Connected Workspace</span>
+        <div class="account-menu" id="accountMenu">
+          <button type="button" class="account-avatar" id="accountMenuButton" aria-label="My Profile" aria-expanded="false" title="My Profile">
+            <span class="avatar-initials" aria-hidden="true">U</span><span class="account-label">My Profile</span>
+          </button>
+          <div class="account-dropdown" id="accountDropdown" hidden><a href="#/profile.html" id="accountProfileLink">My Profile</a></div>
+        </div>
+      </div>
     </header>
     <iframe id="moduleFrame" class="workspace-frame" title="BizInsight module workspace" loading="eager"></iframe>
   </main>
-  <script src="spa-navigation.js" defer></script>
+  <script>
+document.addEventListener("DOMContentLoaded",()=>{
+ const b=document.getElementById("accountMenuButton"),m=document.getElementById("accountDropdown");
+ if(!b||!m)return;
+ const token=sessionStorage.getItem("bizinsight_token");
+ if(token)fetch("/api/auth/me",{headers:{Authorization:"Bearer "+token}}).then(r=>r.ok?r.json():null).then(d=>{
+  const name=d?.profile?.full_name||d?.user?.email||"User";
+  b.textContent=name.trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]||"").join("").toUpperCase()||"U";
+  b.title=name;
+ }).catch(()=>{});
+ b.addEventListener("click",()=>{m.hidden=!m.hidden;b.setAttribute("aria-expanded",String(!m.hidden));});
+ m.querySelector("a").addEventListener("click",()=>{m.hidden=true;b.setAttribute("aria-expanded","false");});
+ document.addEventListener("click",e=>{if(!e.target.closest("#accountMenu")){m.hidden=true;b.setAttribute("aria-expanded","false");}});
+});
+</script>\n  <script src="spa-navigation.js" defer></script>
   <script src="permissions.js" defer></script>
 </body>
 </html>

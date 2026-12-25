@@ -2,13 +2,13 @@
   "use strict";
   const modules = [
     ["dashboard.html","Dashboard","⌂"],["inventory.html","Inventory","▦"],
-    ["orders.html","Sales & Orders","↗"],["customers.html","Customers","♙"],
+    ["orders.html","Sales & Orders","↗"],["customers.html","Customers","◉"],
     ["analytics.html","Analytics","▥"],["reports.html","Reports","▤"],
     ["staff.html","User Management","♟"],["purchasing.html","Purchasing","＋"],
     ["payments.html","Order Payments","₹"],["returns.html","Sales Returns","↩"],
     ["finance.html","Finance","◈"],["supplier-finance.html","Supplier Payables","▣"],
-    ["communication.html","Communication","◖"],["access-control.html","Access Control","⚙"],
-    ["profile.html","Profile","○"]
+    ["communication.html","Communication","☏"],["access-control.html","Access Control","⚙"],
+    
   ];
   const frame=document.getElementById("moduleFrame");
   const sidebar=document.querySelector(".sidebar");
@@ -20,7 +20,7 @@
   }
   function setActive(file){
     const item=modules.find(([name])=>name===file);
-    title.textContent=item?item[1]:"Workspace";
+    if(title)title.textContent="";
     sidebar.querySelectorAll("a[href]").forEach(link=>{
       const target=(link.getAttribute("href")||"").split("/").pop().split("?")[0];
       const active=target===file;
@@ -37,12 +37,12 @@
     const url=new URL(moduleFile,location.href);
     if(frame.dataset.src!==url.href){frame.dataset.src=url.href;frame.src=url.href;}
   }
-  modules.forEach(([file,label,icon])=>{
+  modules.filter(([file])=>file!=="profile.html").forEach(([file,label,icon])=>{
     const link=document.createElement("a");
     link.href=file;link.dataset.module=file;
     const glyph=document.createElement("span");glyph.className="nav-icon";glyph.setAttribute("aria-hidden","true");
     glyph.textContent=icon;
-    const text=document.createElement("span");text.textContent=label;
+    const text=document.createElement("span");text.className="nav-label";text.textContent=label;
     link.append(glyph,text);sidebar.appendChild(link);
   });
   const logout=sidebar.querySelector("#logoutButton");
@@ -65,7 +65,7 @@
           body{overflow:hidden!important;margin:0!important;padding:0!important}
           body>.sidebar{display:none!important}
           body>.main-content{margin:0!important;width:100%!important;max-width:none!important;min-height:0!important;height:auto!important;padding:28px clamp(18px,3vw,42px)!important;box-sizing:border-box;overflow:visible!important}
-          .main-content .container{width:100%!important;max-width:none!important;margin:0 auto!important}
+          .main-content .container{width:100%!important;max-width:none!important;margin:0 auto!important;min-height:0!important;align-items:stretch!important;justify-content:flex-start!important}.heading-meta{display:none!important}
           #bizinsight-access-notifications{display:none!important}
           *{scrollbar-width:none!important;-ms-overflow-style:none!important}
           *::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}

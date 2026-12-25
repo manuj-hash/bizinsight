@@ -60,16 +60,21 @@ function denyAccess(message,granted){
 function hasAny(list,granted){return list.some(code=>granted.has(code));}
 
 function setupAccessNotifications(){
- const existing=document.getElementById("bizinsight-access-notifications");
- if(existing)return;
- const wrap=document.createElement("div");wrap.id="bizinsight-access-notifications";
- wrap.style.cssText="position:fixed;top:16px;right:16px;z-index:9990;font:14px Arial,sans-serif;color:#1f2937";
- const button=document.createElement("button");button.type="button";button.textContent="Access alerts";
- button.setAttribute("aria-expanded","false");button.style.cssText="padding:10px 14px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#1d4ed8;font-weight:600;box-shadow:0 3px 12px #0f172a18;cursor:pointer";
- const count=document.createElement("span");count.style.cssText="margin-left:8px;padding:2px 7px;border-radius:12px;background:#fee2e2;color:#991b1b";count.hidden=true;button.appendChild(count);
- const panel=document.createElement("section");panel.hidden=true;panel.setAttribute("aria-label","Access notifications");panel.style.cssText="position:absolute;right:0;top:48px;width:min(380px,calc(100vw - 32px));max-height:65vh;overflow:auto;padding:14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 12px 36px #0f172a24";
- const heading=document.createElement("h2");heading.textContent="Access notifications";heading.style.cssText="font-size:16px;margin:0 0 10px";
- const list=document.createElement("div");panel.append(heading,list);wrap.append(button,panel);document.body.appendChild(wrap);
+ const hostWindow=window.parent!==window?window.parent:window;
+ let hostDoc;
+ try{hostDoc=hostWindow.document;}catch(error){console.error("Access alerts host unavailable:",error);return;}
+ if(hostDoc.getElementById("bizinsight-access-notifications"))return;
+ const wrap=hostDoc.createElement("div");wrap.id="bizinsight-access-notifications";
+ wrap.style.cssText="position:relative;z-index:50;font:13px Arial,sans-serif;color:#1f2937;flex:0 0 auto";
+ const button=hostDoc.createElement("button");button.type="button";button.textContent="Access alerts";
+ button.setAttribute("aria-expanded","false");button.style.cssText="display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border:1px solid #d7e1ef;border-radius:9px;background:#fff;color:#1d4ed8;font-weight:700;box-shadow:0 2px 8px #0f172a10;cursor:pointer;white-space:nowrap";
+ const count=hostDoc.createElement("span");count.style.cssText="margin-left:8px;padding:2px 7px;border-radius:12px;background:#fee2e2;color:#991b1b";count.hidden=true;button.appendChild(count);
+ const panel=hostDoc.createElement("section");panel.hidden=true;panel.setAttribute("aria-label","Access notifications");panel.style.cssText="position:absolute;right:0;top:calc(100% + 10px);width:min(380px,calc(100vw - 32px));max-height:min(65vh,560px);overflow:auto;padding:14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 12px 36px #0f172a24";
+ const heading=hostDoc.createElement("h2");heading.textContent="Access notifications";heading.style.cssText="font-size:16px;margin:0 0 10px";
+ const list=hostDoc.createElement("div");panel.append(heading,list);wrap.append(button,panel);
+ const topbar=hostDoc.querySelector(".workspace-topbar");
+ const actions=topbar?.querySelector(".workspace-topbar-actions")||topbar;
+ const accountMenu=actions&&actions.querySelector("#accountMenu");\n if(accountMenu)actions.insertBefore(wrap,accountMenu);\n else (actions||hostDoc.body).appendChild(wrap);
  button.addEventListener("click",()=>{panel.hidden=!panel.hidden;button.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)refresh();});
  async function refresh(){
   try{
@@ -78,15 +83,15 @@ function setupAccessNotifications(){
    const items=await response.json();const unread=items.filter(item=>!item.read_at).length;
    count.textContent=String(unread);count.hidden=unread===0;
    list.replaceChildren();
-   if(!items.length){const empty=document.createElement("p");empty.textContent="You have no access notifications.";list.appendChild(empty);return;}
+   if(!items.length){const empty=hostDoc.createElement("p");empty.textContent="You have no access notifications.";list.appendChild(empty);return;}
    items.forEach(item=>{
-    const card=document.createElement("article");card.style.cssText="padding:10px 0;border-top:1px solid #e5e7eb";
-    const title=document.createElement("strong");title.textContent=item.title;
-    const message=document.createElement("p");message.textContent=item.message;message.style.cssText="margin:5px 0;color:#475569;line-height:1.45";
-    const meta=document.createElement("small");meta.textContent=new Date(item.created_at).toLocaleString("en-IN");meta.style.color="#64748b";
+    const card=hostDoc.createElement("article");card.style.cssText="padding:10px 0;border-top:1px solid #e5e7eb";
+    const title=hostDoc.createElement("strong");title.textContent=item.title;
+    const message=hostDoc.createElement("p");message.textContent=item.message;message.style.cssText="margin:5px 0;color:#475569;line-height:1.45";
+    const meta=hostDoc.createElement("small");meta.textContent=new Date(item.created_at).toLocaleString("en-IN");meta.style.color="#64748b";
     card.append(title,message,meta);
     if(!item.read_at){
-     const mark=document.createElement("button");mark.type="button";mark.textContent="Mark as read";mark.style.cssText="display:block;margin-top:7px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;cursor:pointer";
+     const mark=hostDoc.createElement("button");mark.type="button";mark.textContent="Mark as read";mark.style.cssText="display:block;margin-top:7px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;cursor:pointer";
      mark.addEventListener("click",async()=>{
       try{const result=await fetch("/api/permissions/notifications/"+encodeURIComponent(item.id)+"/read",{method:"PATCH",headers:{Authorization:"Bearer "+token()}});
        if(!result.ok)throw new Error("Unable to update notification.");
@@ -99,9 +104,8 @@ function setupAccessNotifications(){
    });
   }catch(error){console.error("Access notifications:",error);}
  }
- refresh();setInterval(refresh,30000);
+ refresh();hostWindow.setInterval(refresh,30000);
 }
-
 function applyActionVisibility(granted,admin){
  const can=code=>admin||granted.has(code);
  const hide=(node,condition)=>{if(node&&node.hidden!==condition)node.hidden=condition;};
@@ -157,7 +161,7 @@ async function init(){
   const granted=new Set(data.permissions||[]);
   const admin=data.role==="admin";
   document.querySelectorAll(".sidebar a[href]").forEach(link=>{
-   if(link.getAttribute("href")==="staff.html")link.textContent="User Management";
+   if(link.getAttribute("href")==="staff.html"){const label=link.querySelector(".nav-label");if(label)label.textContent="User Management";else link.setAttribute("aria-label","User Management");}
    const href=(link.getAttribute("href")||"").split("/").pop().split("?")[0];
    const required=hrefPermission[href];
    if((href==="staff.html"||href==="access-control.html")&&data.role==="staff")link.hidden=true;
@@ -224,7 +228,7 @@ async function init(){
    refreshUnread();setInterval(refreshUnread,30000);
   }
   window.bizInsightAccess={role:data.role,permissions:granted,delegations:data.delegations||[]};
-  if(window.parent===window)setupAccessNotifications();
+  setupAccessNotifications();
   applyActionVisibility(granted,admin);
   if(!window.__bizInsightPermissionObserver){window.__bizInsightPermissionObserver=new MutationObserver(()=>applyActionVisibility(granted,admin));window.__bizInsightPermissionObserver.observe(document.body,{childList:true,subtree:true});}
   document.dispatchEvent(new CustomEvent("bizinsight:access-ready",{detail:window.bizInsightAccess}));
