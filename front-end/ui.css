@@ -358,3 +358,35 @@ body .profile-card{margin:0 auto!important}
  body .returns #searchForm{grid-template-columns:minmax(0,1fr)!important}
  body .returns #searchForm button{width:100%!important}
 }
+
+/* Workspace iframe header and page-specific layout corrections */
+body .page-heading .heading-meta{display:none!important}
+body .page-heading{min-width:0!important;max-width:100%!important}
+body .page-heading>div{min-width:0!important}
+body .page-heading h1,body .page-heading p{overflow-wrap:anywhere!important}
+body .form-grid{align-items:start!important;gap:14px 16px!important}
+body .form-grid>div{min-width:0!important}
+body .section-card form>.muted{display:block!important;clear:both!important;max-width:100%!important;line-height:1.5!important;margin:12px 0!important;overflow-wrap:anywhere!important}
+body .section-card form>button{display:inline-flex!important;clear:both!important;position:static!important;margin:10px 0 0!important;align-self:flex-start!important}
+body .section-card .table-wrap{clear:both!important;display:block!important;width:100%!important;max-width:100%!important;margin-top:14px!important;overflow-x:auto!important}
+body .section-card .table-wrap table{min-width:760px!important}
+body .staff-management .section-card{overflow:visible!important}
+body .staff-management .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
+body .staff-management .section-card form>.muted{grid-column:1/-1!important}
+body .form-container{padding:18px!important;margin:16px 0!important}
+body .form-container form{display:block!important}
+body .form-container #customerRegistryChooser{max-width:480px!important;margin-bottom:14px!important}
+body .form-container #buyerDetails{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px 14px!important;padding:14px!important;margin:12px 0!important}
+body .form-container #buyerDetails legend{grid-column:1/-1!important}
+body .form-container #buyerDetails p{grid-column:1/-1!important;margin:0 0 4px!important}
+body .form-container #buyerDetails label{align-self:end!important}
+body .form-container #buyerDetails input{width:100%!important;min-width:0!important}
+body .form-container #itemRows{display:grid!important;gap:8px!important;margin:10px 0!important}
+body .form-container .order-item-row{display:grid!important;grid-template-columns:minmax(0,1fr) 100px auto!important;gap:8px!important;align-items:center!important;margin:0!important;padding:10px!important;border:1px solid var(--bi-line)!important;border-radius:10px!important;background:#f9fbff!important}
+body .form-container .order-item-row select,body .form-container .order-item-row input{width:100%!important;min-width:0!important}
+body .form-container #addItemButton,body .form-container #createOrderButton{display:inline-flex!important;width:auto!important;min-width:0!important;min-height:36px!important;padding:8px 12px!important;margin:8px 8px 8px 0!important;font-size:12px!important}
+body .form-container #taxAmount,body .form-container #discountAmount{display:inline-block!important;width:min(220px,48%)!important;margin:5px 10px 10px 0!important}
+@media(max-width:700px){
+ body .staff-management .form-grid,body .form-container #buyerDetails{grid-template-columns:minmax(0,1fr)!important}
+ body .form-container .order-item-row{grid-template-columns:minmax(0,1fr) 76px auto!important}
+}
