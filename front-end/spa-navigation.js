@@ -20,7 +20,7 @@
   }
   function setActive(file){
     const item=modules.find(([name])=>name===file);
-    title.textContent="";
+    if(title)title.textContent="";
     sidebar.querySelectorAll("a[href]").forEach(link=>{
       const target=(link.getAttribute("href")||"").split("/").pop().split("?")[0];
       const active=target===file;
