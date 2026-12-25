@@ -247,3 +247,68 @@ body .page-heading h1{overflow-wrap:anywhere!important}
  body .page-heading{display:block!important}
  body .heading-meta{margin-top:10px!important}
 }
+
+/* Workspace consistency fixes — embedded modules */
+body .workspace-topbar-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:12px!important;min-width:0}
+body .workspace-topbar .heading-meta{display:flex!important;align-items:center!important}
+body .profile-page.container{display:block!important;min-height:0!important;height:auto!important;align-items:stretch!important;justify-content:flex-start!important}
+body .profile-card{width:100%!important;max-width:860px!important;margin:0 auto!important;padding:26px!important}
+body .profile-header{align-items:center!important;gap:16px!important;margin-bottom:18px!important;padding-bottom:18px!important}
+body .profile-initials{width:64px!important;height:64px!important;flex:0 0 64px!important;font-size:23px!important;border-radius:16px!important}
+body .profile-text h2{font-size:21px!important}
+body .info{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;column-gap:28px!important;margin:0!important}
+body .info .row{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:5px!important;min-width:0!important;padding:12px 0!important}
+body .info .row strong{max-width:100%!important;overflow-wrap:anywhere!important}
+body .profile-actions{display:flex!important;align-items:center!important;gap:9px!important;margin-top:18px!important}
+body .profile-actions .icon-action{width:38px!important;height:38px!important;min-height:38px!important;padding:0!important;display:grid!important;place-items:center!important;font-size:19px!important;border-radius:10px!important}
+body .profile-actions .text-action{min-height:38px!important;padding:8px 12px!important;background:#edf3ff!important;color:#2855a3!important;border:1px solid #d8e4fb!important;box-shadow:none!important}
+body .profile-form{margin-top:16px!important;padding:18px!important}
+body .profile-form[hidden]{display:none!important}
+body .profile-form label{display:block!important;margin:12px 0 6px!important}
+body .profile-form input{width:100%!important}
+body .profile-form button{margin:12px 8px 0 0!important}
+body .section-card{min-width:0!important}
+body .form-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important;align-items:start!important}
+body .form-grid>div{min-width:0!important}
+body .form-grid label{display:block!important;margin:0 0 7px!important}
+body .form-grid input,body .form-grid select{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important}
+body .section-card form>button{margin-top:14px!important}
+body .section-card .muted{line-height:1.55!important}
+body .table-wrap{width:100%!important;max-width:100%!important;overflow-x:auto!important}
+body .table-wrap table{min-width:780px!important}
+body .reports-page .report-cards{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:18px!important;align-items:stretch!important}
+body .reports-page .report-card{min-width:0!important;min-height:230px!important;display:flex!important;flex-direction:column!important;align-items:stretch!important}
+body .reports-page .report-card-copy{min-height:66px!important;width:100%!important}
+body .reports-page .report-card h2{overflow-wrap:anywhere!important}
+body .report-summary .section-heading{align-items:center!important;flex-wrap:wrap!important}
+body .report-summary .table-scroll{width:100%!important;overflow-x:auto!important}
+body .report-summary table{min-width:560px!important}
+body .payments #searchForm{display:grid!important;grid-template-columns:minmax(180px,1fr) auto!important;align-items:end!important;gap:10px!important;max-width:620px!important;margin:12px 0 18px!important}
+body .payments #searchForm label{min-width:0!important}
+body .payments #searchForm button{width:auto!important;min-width:88px!important;min-height:40px!important;padding:8px 14px!important;align-self:end!important}
+body .purchasing .panel,body .payments .panel,body .returns .panel{min-width:0!important}
+body .purchasing .fields,body .payments .fields{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))!important;align-items:end!important}
+body .purchasing .fields>* ,body .payments .fields>*{min-width:0!important}
+body .returns .panel form#searchForm{display:grid!important;grid-template-columns:minmax(180px,1fr) auto!important;gap:12px!important;align-items:end!important;max-width:620px!important}
+body .returns .panel form#searchForm label{min-width:0!important}
+body .returns .panel form#searchForm input{width:100%!important}
+body .returns .panel form#searchForm button{width:auto!important;min-width:88px!important}
+body .access-wrap{width:100%!important;max-width:none!important;margin:0 auto!important;padding:0!important;background:transparent!important;box-shadow:none!important}
+body .access-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important}
+body .access-card{min-width:0!important;background:#fff!important;border:1px solid var(--bi-line)!important;border-radius:14px!important;padding:20px!important}
+body .permission-list{max-height:440px!important;overflow:auto!important}
+body .access-card select{width:100%!important;max-width:100%!important}
+body .finance .cards{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))!important}
+body .finance .panel,body .purchasing .panel,body .payments .panel,body .returns .panel{overflow:visible!important}
+@media(max-width:850px){
+ body .form-grid,body .access-grid,body .reports-page .report-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body .info{grid-template-columns:1fr!important}
+}
+@media(max-width:600px){
+ body .form-grid,body .access-grid,body .reports-page .report-cards{grid-template-columns:minmax(0,1fr)!important}
+ body .profile-card{padding:18px!important}
+ body .payments #searchForm,body .returns .panel form#searchForm{grid-template-columns:1fr!important}
+ body .payments #searchForm button,body .returns .panel form#searchForm button{width:100%!important}
+ body .workspace-topbar{align-items:flex-start!important}
+ body .workspace-topbar-actions{flex-wrap:wrap!important}
+}
